@@ -1,0 +1,168 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/Database.php';
+
+/**
+ * CRUD voor spelers + hun posities. Geeft spelers altijd terug met een
+ * 'positions' key (lijst van position codes) erbij, klaar voor de Optimizer.
+ */
+final class PlayerRepository
+{
+    public static function all(): array
+    {
+        $pdo = Database::connection();
+        $players = $pdo->query('SELECT * FROM players ORDER BY overall_rating DESC, name ASC')->fetchAll();
+
+        if (!$players) {
+            return [];
+        }
+
+        $positionsByPlayer = self::positionsByPlayer(array_column($players, 'id'));
+
+        foreach ($players as &$player) {
+            $player['positions'] = $positionsByPlayer[$player['id']]['codes'] ?? [];
+            $player['primary_position'] = $positionsByPlayer[$player['id']]['primary'] ?? null;
+        }
+        unset($player);
+
+        return $players;
+    }
+
+    public static function find(int $id): ?array
+    {
+        $pdo = Database::connection();
+        $stmt = $pdo->prepare('SELECT * FROM players WHERE id = ?');
+        $stmt->execute([$id]);
+        $player = $stmt->fetch();
+        if (!$player) {
+            return null;
+        }
+
+        $positions = self::positionsByPlayer([$id]);
+        $player['positions'] = $positions[$id]['codes'] ?? [];
+        $player['primary_position'] = $positions[$id]['primary'] ?? null;
+
+        return $player;
+    }
+
+    /**
+     * @param string[] $positions position codes
+     * @param string|null $primaryPosition moet in $positions zitten (of null)
+     */
+    public static function create(array $data, array $positions, ?string $primaryPosition): int
+    {
+        $pdo = Database::connection();
+        $pdo->beginTransaction();
+
+        try {
+            $stmt = $pdo->prepare(
+                'INSERT INTO players (name, overall_rating, pace, shooting, passing, dribbling, defending, physical, gk_rating, club, league, nation, notes)
+                 VALUES (:name, :overall_rating, :pace, :shooting, :passing, :dribbling, :defending, :physical, :gk_rating, :club, :league, :nation, :notes)'
+            );
+            $stmt->execute(self::bindValues($data));
+            $playerId = (int) $pdo->lastInsertId();
+
+            self::savePositions($playerId, $positions, $primaryPosition);
+
+            $pdo->commit();
+            return $playerId;
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    public static function update(int $id, array $data, array $positions, ?string $primaryPosition): void
+    {
+        $pdo = Database::connection();
+        $pdo->beginTransaction();
+
+        try {
+            $stmt = $pdo->prepare(
+                'UPDATE players SET name = :name, overall_rating = :overall_rating, pace = :pace, shooting = :shooting,
+                 passing = :passing, dribbling = :dribbling, defending = :defending, physical = :physical,
+                 gk_rating = :gk_rating, club = :club, league = :league, nation = :nation, notes = :notes
+                 WHERE id = :id'
+            );
+            $values = self::bindValues($data);
+            $values['id'] = $id;
+            $stmt->execute($values);
+
+            $pdo->prepare('DELETE FROM player_positions WHERE player_id = ?')->execute([$id]);
+            self::savePositions($id, $positions, $primaryPosition);
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    public static function delete(int $id): void
+    {
+        $pdo = Database::connection();
+        $pdo->prepare('DELETE FROM players WHERE id = ?')->execute([$id]);
+    }
+
+    private static function bindValues(array $data): array
+    {
+        return [
+            'name' => $data['name'],
+            'overall_rating' => $data['overall_rating'],
+            'pace' => $data['pace'],
+            'shooting' => $data['shooting'],
+            'passing' => $data['passing'],
+            'dribbling' => $data['dribbling'],
+            'defending' => $data['defending'],
+            'physical' => $data['physical'],
+            'gk_rating' => $data['gk_rating'] !== '' ? $data['gk_rating'] : null,
+            'club' => $data['club'] !== '' ? $data['club'] : null,
+            'league' => $data['league'] !== '' ? $data['league'] : null,
+            'nation' => $data['nation'] !== '' ? $data['nation'] : null,
+            'notes' => $data['notes'] !== '' ? $data['notes'] : null,
+        ];
+    }
+
+    private static function savePositions(int $playerId, array $positions, ?string $primaryPosition): void
+    {
+        if (!$positions) {
+            return;
+        }
+
+        $pdo = Database::connection();
+        $stmt = $pdo->prepare(
+            'INSERT INTO player_positions (player_id, position_code, is_primary) VALUES (?, ?, ?)'
+        );
+        foreach (array_unique($positions) as $code) {
+            $stmt->execute([$playerId, $code, $code === $primaryPosition ? 1 : 0]);
+        }
+    }
+
+    /**
+     * @param int[] $playerIds
+     * @return array<int, array{codes: string[], primary: ?string}>
+     */
+    private static function positionsByPlayer(array $playerIds): array
+    {
+        if (!$playerIds) {
+            return [];
+        }
+
+        $pdo = Database::connection();
+        $placeholders = implode(',', array_fill(0, count($playerIds), '?'));
+        $stmt = $pdo->prepare("SELECT player_id, position_code, is_primary FROM player_positions WHERE player_id IN ($placeholders)");
+        $stmt->execute($playerIds);
+
+        $result = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $pid = (int) $row['player_id'];
+            $result[$pid]['codes'][] = $row['position_code'];
+            if ((int) $row['is_primary'] === 1) {
+                $result[$pid]['primary'] = $row['position_code'];
+            }
+        }
+
+        return $result;
+    }
+}
