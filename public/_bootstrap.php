@@ -15,3 +15,17 @@ function h(?string $value): string
 {
     return htmlspecialchars($value ?? '', ENT_QUOTES, 'UTF-8');
 }
+
+/**
+ * Basis-URL van de app (bv. "" op de webroot, of "/github-prive/squad-maker-fc/public"
+ * als de DocumentRoot hoger in de boom staat). Zo blijven links/redirects werken
+ * ongeacht waar deze map onder de DocumentRoot hangt.
+ */
+if (!defined('BASE_PATH')) {
+    define('BASE_PATH', rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/'));
+}
+
+function url(string $path): string
+{
+    return BASE_PATH . $path;
+}

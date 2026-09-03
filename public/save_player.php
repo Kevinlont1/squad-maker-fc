@@ -34,6 +34,7 @@ $data = [
     'defending' => $clamp($_POST['defending'] ?? 0),
     'physical' => $clamp($_POST['physical'] ?? 0),
     'gk_rating' => $_POST['gk_rating'] !== '' && $_POST['gk_rating'] !== null ? $clamp($_POST['gk_rating']) : '',
+    'always_starter' => isset($_POST['always_starter']) ? 1 : 0,
     'club' => trim($_POST['club'] ?? ''),
     'league' => trim($_POST['league'] ?? ''),
     'nation' => trim($_POST['nation'] ?? ''),
@@ -46,5 +47,5 @@ if ($id) {
     PlayerRepository::create($data, $positions, $primaryPosition);
 }
 
-header('Location: /index.php');
+header('Location: ' . url('/index.php'));
 exit;

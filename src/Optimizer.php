@@ -16,86 +16,123 @@ final class Optimizer
     private const DISALLOWED_COST = 10_000_000;
 
     /**
-     * @param array[] $players elke speler als array met o.a. 'name', de 6 stats, 'gk_rating', 'overall_rating', 'positions' (lijst met codes)
+     * @param array[] $players elke speler als array met o.a. 'name', de 6 stats, 'gk_rating', 'overall_rating',
+     *                         'positions' (lijst met codes), optioneel 'always_starter' (moet in de basis staan)
      * @param array[] $slots lijst van ['position' => code, 'x' => .., 'y' => ..]
-     * @throws InvalidArgumentException als er te weinig spelers zijn voor de formatie
+     * @throws InvalidArgumentException als er te weinig spelers zijn, of te veel "altijd in de basis"-spelers
      */
     public static function bestLineup(array $players, array $slots): array
     {
         $n = count($slots);
-        $m = count($players);
-
-        if ($m < $n) {
-            throw new InvalidArgumentException("Niet genoeg spelers ($m) voor deze formatie ($n plekken nodig).");
-        }
-
         $players = array_values($players);
 
-        $cost = [];
-        $rawScore = [];
-        for ($i = 1; $i <= $n; $i++) {
-            $slotPosition = $slots[$i - 1]['position'];
-            for ($j = 1; $j <= $m; $j++) {
-                $player = $players[$j - 1];
-                $score = PositionCompatibility::scoreForSlot($player, $player['positions'], $slotPosition);
-                if ($score === null) {
-                    $cost[$i][$j] = self::DISALLOWED_COST;
-                    $rawScore[$i][$j] = null;
-                } else {
-                    $cost[$i][$j] = (int) round((100 - $score) * 100);
-                    $rawScore[$i][$j] = $score;
+        if (count($players) < $n) {
+            throw new InvalidArgumentException(sprintf('Niet genoeg spelers (%d) voor deze formatie (%d plekken nodig).', count($players), $n));
+        }
+
+        $locked = array_values(array_filter($players, static fn($p) => !empty($p['always_starter'])));
+        $unlocked = array_values(array_filter($players, static fn($p) => empty($p['always_starter'])));
+
+        if (count($locked) > $n) {
+            throw new InvalidArgumentException(sprintf(
+                'Je hebt %d spelers als "altijd in de basis" gemarkeerd, maar deze formatie heeft maar %d plekken.',
+                count($locked),
+                $n
+            ));
+        }
+
+        // Fase 1: vergrendelde spelers krijgen altijd een plek - onderling nog steeds zo optimaal
+        // mogelijk verdeeld (spelers als rijen, slots als kolommen, dus elke speler wordt gebruikt).
+        $slotPlayer = array_fill(0, $n, null); // 0-based slot-index => speler-array
+        $slotScore = array_fill(0, $n, null);
+
+        if ($locked) {
+            $lockedCost = [];
+            for ($i = 1; $i <= count($locked); $i++) {
+                $player = $locked[$i - 1];
+                for ($j = 1; $j <= $n; $j++) {
+                    $lockedCost[$i][$j] = self::costFor($player, $slots[$j - 1]['position']);
+                }
+            }
+            $assignedRowForColumn = self::hungarian($lockedCost, count($locked), $n);
+
+            for ($j = 1; $j <= $n; $j++) {
+                if ($assignedRowForColumn[$j] !== 0) {
+                    $player = $locked[$assignedRowForColumn[$j] - 1];
+                    $slotPlayer[$j - 1] = $player;
+                    $slotScore[$j - 1] = PositionCompatibility::scoreForSlot($player, $player['positions'], $slots[$j - 1]['position']);
                 }
             }
         }
 
-        $assignedRowForColumn = self::hungarian($cost, $n, $m);
+        // Fase 2: de resterende slots vullen met de rest van de spelerspool, ook weer zo optimaal mogelijk.
+        $remainingSlotIndexes = array_values(array_filter(range(0, $n - 1), static fn($i) => $slotPlayer[$i] === null));
+        $remainingCount = count($remainingSlotIndexes);
 
-        $slotAssignment = array_fill(1, $n, 0);
-        for ($j = 1; $j <= $m; $j++) {
-            if ($assignedRowForColumn[$j] !== 0) {
-                $slotAssignment[$assignedRowForColumn[$j]] = $j;
+        if (count($unlocked) < $remainingCount) {
+            throw new InvalidArgumentException(sprintf(
+                'Niet genoeg overige spelers (%d) om de resterende %d plekken te vullen naast de vergrendelde spelers.',
+                count($unlocked),
+                $remainingCount
+            ));
+        }
+
+        $usedUnlockedIndexes = [];
+        if ($remainingCount > 0) {
+            $cost = [];
+            for ($i = 1; $i <= $remainingCount; $i++) {
+                $slotPosition = $slots[$remainingSlotIndexes[$i - 1]]['position'];
+                for ($j = 1; $j <= count($unlocked); $j++) {
+                    $cost[$i][$j] = self::costFor($unlocked[$j - 1], $slotPosition);
+                }
+            }
+            $assignedRowForColumn = self::hungarian($cost, $remainingCount, count($unlocked));
+
+            for ($j = 1; $j <= count($unlocked); $j++) {
+                if ($assignedRowForColumn[$j] !== 0) {
+                    $slotIndex = $remainingSlotIndexes[$assignedRowForColumn[$j] - 1];
+                    $player = $unlocked[$j - 1];
+                    $slotPlayer[$slotIndex] = $player;
+                    $slotScore[$slotIndex] = PositionCompatibility::scoreForSlot($player, $player['positions'], $slots[$slotIndex]['position']);
+                    $usedUnlockedIndexes[$j - 1] = true;
+                }
             }
         }
 
         $assignments = [];
-        $usedPlayerIndexes = [];
         $totalScore = 0.0;
         $warnings = [];
 
-        for ($i = 1; $i <= $n; $i++) {
-            $slot = $slots[$i - 1];
-            $j = $slotAssignment[$i];
-            $player = $j !== 0 ? $players[$j - 1] : null;
-            $score = $j !== 0 ? $rawScore[$i][$j] : null;
+        for ($i = 0; $i < $n; $i++) {
+            $slot = $slots[$i];
+            $player = $slotPlayer[$i];
+            $score = $slotScore[$i];
 
-            if ($player !== null) {
-                $usedPlayerIndexes[$j] = true;
-                if ($score === null) {
-                    $warnings[] = sprintf(
-                        '%s staat op %s, maar heeft daar eigenlijk geen realistische positie voor.',
-                        $player['name'],
-                        $slot['position']
-                    );
-                    $score = 0.0;
-                }
+            if ($player !== null && $score === null) {
+                $warnings[] = sprintf(
+                    '%s staat op %s, maar heeft daar eigenlijk geen realistische positie voor.',
+                    $player['name'],
+                    $slot['position']
+                );
+                $score = 0.0;
             }
 
             $totalScore += $score ?? 0.0;
 
             $assignments[] = [
-                'slot_index' => $i - 1,
+                'slot_index' => $i,
                 'position' => $slot['position'],
                 'x' => $slot['x'],
                 'y' => $slot['y'],
                 'player' => $player,
                 'score' => $score,
+                'role' => $player !== null ? PositionCompatibility::suggestRole($player, $slot['position']) : null,
             ];
         }
 
         $bench = [];
-        foreach ($players as $index => $player) {
-            $j = $index + 1;
-            if (!isset($usedPlayerIndexes[$j])) {
+        foreach ($unlocked as $index => $player) {
+            if (!isset($usedUnlockedIndexes[$index])) {
                 $bench[] = $player;
             }
         }
@@ -107,6 +144,13 @@ final class Optimizer
             'bench' => $bench,
             'warnings' => $warnings,
         ];
+    }
+
+    /** Kost (voor het Hongaars algoritme) van een speler op een positie-slot; hoe hoger de score, hoe lager de kost. */
+    private static function costFor(array $player, string $slotPosition): int
+    {
+        $score = PositionCompatibility::scoreForSlot($player, $player['positions'], $slotPosition);
+        return $score === null ? self::DISALLOWED_COST : (int) round((100 - $score) * 100);
     }
 
     /**

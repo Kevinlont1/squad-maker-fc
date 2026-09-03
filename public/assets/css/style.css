@@ -87,6 +87,16 @@ table.players-table {
     color: var(--text-dim);
 }
 .badge-primary { background: rgba(74, 222, 128, 0.15); border-color: var(--accent); color: var(--accent); }
+.badge-starter { background: rgba(250, 204, 21, 0.15); border-color: #facc15; color: #facc15; font-weight: 600; }
+
+.role-select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 8px;
+    color: var(--text);
+    font-size: 0.88rem;
+}
 
 .actions a, .actions button.link-danger {
     font-size: 0.85rem;
@@ -241,6 +251,11 @@ table.players-table {
 .pitch-slot-score {
     font-size: 0.68rem;
     color: #d1fae5;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+}
+.pitch-slot-role {
+    font-size: 0.62rem;
+    color: #fde68a;
     text-shadow: 0 1px 3px rgba(0,0,0,0.8);
 }
 

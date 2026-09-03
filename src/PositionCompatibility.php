@@ -50,6 +50,97 @@ final class PositionCompatibility
         'ST' => ['pace' => 0.25, 'shooting' => 0.40, 'passing' => 0.05, 'dribbling' => 0.15, 'defending' => 0.00, 'physical' => 0.15],
     ];
 
+    /**
+     * FC IQ player roles per positie (EA FC 26), met een ruwe stat-nadruk om per speler
+     * de best passende rol te suggereren. Dit is een benadering op basis van de 6
+     * hoofdstats - de exacte Focus (Balanced/Attack/Defend/...) kies je zelf in de
+     * tactieken-tab, afhankelijk van hoe aanvallend je je team wil laten spelen.
+     */
+    public const ROLES = [
+        'GK' => [
+            ['name' => 'Goalkeeper', 'weights' => ['pace' => 0, 'shooting' => 0, 'passing' => 0, 'dribbling' => 0, 'defending' => 0, 'physical' => 0]],
+        ],
+        'CB' => [
+            ['name' => 'Defender', 'weights' => ['pace' => 0.1, 'shooting' => 0, 'passing' => 0.1, 'dribbling' => 0, 'defending' => 0.6, 'physical' => 0.2]],
+            ['name' => 'Stopper', 'weights' => ['pace' => 0.15, 'shooting' => 0, 'passing' => 0, 'dribbling' => 0, 'defending' => 0.45, 'physical' => 0.4]],
+            ['name' => 'Ball-Playing Defender', 'weights' => ['pace' => 0.05, 'shooting' => 0, 'passing' => 0.45, 'dribbling' => 0.1, 'defending' => 0.4, 'physical' => 0]],
+            ['name' => 'Wide Back', 'weights' => ['pace' => 0.4, 'shooting' => 0, 'passing' => 0.05, 'dribbling' => 0.05, 'defending' => 0.4, 'physical' => 0.1]],
+        ],
+        'LB' => [
+            ['name' => 'Fullback', 'weights' => ['pace' => 0.2, 'shooting' => 0, 'passing' => 0.15, 'dribbling' => 0.1, 'defending' => 0.45, 'physical' => 0.1]],
+            ['name' => 'Falseback', 'weights' => ['pace' => 0.05, 'shooting' => 0, 'passing' => 0.4, 'dribbling' => 0.15, 'defending' => 0.4, 'physical' => 0]],
+            ['name' => 'Wingback', 'weights' => ['pace' => 0.4, 'shooting' => 0, 'passing' => 0.1, 'dribbling' => 0.15, 'defending' => 0.15, 'physical' => 0.2]],
+            ['name' => 'Attacking Wingback', 'weights' => ['pace' => 0.35, 'shooting' => 0.05, 'passing' => 0.25, 'dribbling' => 0.3, 'defending' => 0.05, 'physical' => 0]],
+            ['name' => 'Inverted Wingback', 'weights' => ['pace' => 0.1, 'shooting' => 0, 'passing' => 0.45, 'dribbling' => 0.1, 'defending' => 0.35, 'physical' => 0]],
+        ],
+        'LWB' => [
+            ['name' => 'Wingback', 'weights' => ['pace' => 0.4, 'shooting' => 0, 'passing' => 0.1, 'dribbling' => 0.15, 'defending' => 0.15, 'physical' => 0.2]],
+            ['name' => 'Attacking Wingback', 'weights' => ['pace' => 0.35, 'shooting' => 0.05, 'passing' => 0.25, 'dribbling' => 0.3, 'defending' => 0.05, 'physical' => 0]],
+            ['name' => 'Fullback', 'weights' => ['pace' => 0.2, 'shooting' => 0, 'passing' => 0.15, 'dribbling' => 0.1, 'defending' => 0.45, 'physical' => 0.1]],
+            ['name' => 'Inverted Wingback', 'weights' => ['pace' => 0.1, 'shooting' => 0, 'passing' => 0.45, 'dribbling' => 0.1, 'defending' => 0.35, 'physical' => 0]],
+        ],
+        'RWB' => [
+            ['name' => 'Wingback', 'weights' => ['pace' => 0.4, 'shooting' => 0, 'passing' => 0.1, 'dribbling' => 0.15, 'defending' => 0.15, 'physical' => 0.2]],
+            ['name' => 'Attacking Wingback', 'weights' => ['pace' => 0.35, 'shooting' => 0.05, 'passing' => 0.25, 'dribbling' => 0.3, 'defending' => 0.05, 'physical' => 0]],
+            ['name' => 'Fullback', 'weights' => ['pace' => 0.2, 'shooting' => 0, 'passing' => 0.15, 'dribbling' => 0.1, 'defending' => 0.45, 'physical' => 0.1]],
+            ['name' => 'Inverted Wingback', 'weights' => ['pace' => 0.1, 'shooting' => 0, 'passing' => 0.45, 'dribbling' => 0.1, 'defending' => 0.35, 'physical' => 0]],
+        ],
+        'CDM' => [
+            ['name' => 'Holding', 'weights' => ['pace' => 0.05, 'shooting' => 0, 'passing' => 0.1, 'dribbling' => 0, 'defending' => 0.45, 'physical' => 0.4]],
+            ['name' => 'Centre-Half', 'weights' => ['pace' => 0.05, 'shooting' => 0, 'passing' => 0.05, 'dribbling' => 0, 'defending' => 0.7, 'physical' => 0.2]],
+            ['name' => 'Deep-Lying Playmaker', 'weights' => ['pace' => 0.05, 'shooting' => 0, 'passing' => 0.5, 'dribbling' => 0.15, 'defending' => 0.3, 'physical' => 0]],
+            ['name' => 'Wide Half', 'weights' => ['pace' => 0.35, 'shooting' => 0, 'passing' => 0.15, 'dribbling' => 0.1, 'defending' => 0.4, 'physical' => 0]],
+            ['name' => 'Box Crasher', 'weights' => ['pace' => 0.2, 'shooting' => 0.15, 'passing' => 0, 'dribbling' => 0.25, 'defending' => 0.1, 'physical' => 0.3]],
+        ],
+        'CM' => [
+            ['name' => 'Box-to-Box', 'weights' => ['pace' => 0.15, 'shooting' => 0, 'passing' => 0.2, 'dribbling' => 0.2, 'defending' => 0.2, 'physical' => 0.25]],
+            ['name' => 'Holding', 'weights' => ['pace' => 0.05, 'shooting' => 0, 'passing' => 0.15, 'dribbling' => 0, 'defending' => 0.5, 'physical' => 0.3]],
+            ['name' => 'Deep-Lying Playmaker', 'weights' => ['pace' => 0.05, 'shooting' => 0, 'passing' => 0.55, 'dribbling' => 0.15, 'defending' => 0.25, 'physical' => 0]],
+            ['name' => 'Playmaker', 'weights' => ['pace' => 0.1, 'shooting' => 0.05, 'passing' => 0.4, 'dribbling' => 0.35, 'defending' => 0, 'physical' => 0.1]],
+            ['name' => 'Half-Winger', 'weights' => ['pace' => 0.35, 'shooting' => 0.1, 'passing' => 0.15, 'dribbling' => 0.35, 'defending' => 0, 'physical' => 0.05]],
+        ],
+        'CAM' => [
+            ['name' => 'Playmaker', 'weights' => ['pace' => 0.1, 'shooting' => 0.1, 'passing' => 0.4, 'dribbling' => 0.35, 'defending' => 0, 'physical' => 0.05]],
+            ['name' => 'Shadow Striker', 'weights' => ['pace' => 0.3, 'shooting' => 0.4, 'passing' => 0.05, 'dribbling' => 0.2, 'defending' => 0, 'physical' => 0.05]],
+            ['name' => 'Half-Winger', 'weights' => ['pace' => 0.35, 'shooting' => 0.1, 'passing' => 0.15, 'dribbling' => 0.35, 'defending' => 0, 'physical' => 0.05]],
+            ['name' => 'Classic 10', 'weights' => ['pace' => 0.05, 'shooting' => 0.2, 'passing' => 0.35, 'dribbling' => 0.35, 'defending' => 0, 'physical' => 0.05]],
+        ],
+        'LM' => [
+            ['name' => 'Winger', 'weights' => ['pace' => 0.4, 'shooting' => 0.05, 'passing' => 0.1, 'dribbling' => 0.4, 'defending' => 0, 'physical' => 0.05]],
+            ['name' => 'Wide Midfielder', 'weights' => ['pace' => 0.2, 'shooting' => 0, 'passing' => 0.2, 'dribbling' => 0.15, 'defending' => 0.3, 'physical' => 0.15]],
+            ['name' => 'Wide Playmaker', 'weights' => ['pace' => 0.15, 'shooting' => 0.05, 'passing' => 0.45, 'dribbling' => 0.3, 'defending' => 0, 'physical' => 0.05]],
+            ['name' => 'Inside Forward', 'weights' => ['pace' => 0.3, 'shooting' => 0.3, 'passing' => 0.05, 'dribbling' => 0.35, 'defending' => 0, 'physical' => 0]],
+        ],
+        'RM' => [
+            ['name' => 'Winger', 'weights' => ['pace' => 0.4, 'shooting' => 0.05, 'passing' => 0.1, 'dribbling' => 0.4, 'defending' => 0, 'physical' => 0.05]],
+            ['name' => 'Wide Midfielder', 'weights' => ['pace' => 0.2, 'shooting' => 0, 'passing' => 0.2, 'dribbling' => 0.15, 'defending' => 0.3, 'physical' => 0.15]],
+            ['name' => 'Wide Playmaker', 'weights' => ['pace' => 0.15, 'shooting' => 0.05, 'passing' => 0.45, 'dribbling' => 0.3, 'defending' => 0, 'physical' => 0.05]],
+            ['name' => 'Inside Forward', 'weights' => ['pace' => 0.3, 'shooting' => 0.3, 'passing' => 0.05, 'dribbling' => 0.35, 'defending' => 0, 'physical' => 0]],
+        ],
+        'LW' => [
+            ['name' => 'Winger', 'weights' => ['pace' => 0.4, 'shooting' => 0.05, 'passing' => 0.1, 'dribbling' => 0.4, 'defending' => 0, 'physical' => 0.05]],
+            ['name' => 'Inside Forward', 'weights' => ['pace' => 0.3, 'shooting' => 0.3, 'passing' => 0.05, 'dribbling' => 0.35, 'defending' => 0, 'physical' => 0]],
+            ['name' => 'Wide Playmaker', 'weights' => ['pace' => 0.15, 'shooting' => 0.05, 'passing' => 0.45, 'dribbling' => 0.3, 'defending' => 0, 'physical' => 0.05]],
+        ],
+        'RW' => [
+            ['name' => 'Winger', 'weights' => ['pace' => 0.4, 'shooting' => 0.05, 'passing' => 0.1, 'dribbling' => 0.4, 'defending' => 0, 'physical' => 0.05]],
+            ['name' => 'Inside Forward', 'weights' => ['pace' => 0.3, 'shooting' => 0.3, 'passing' => 0.05, 'dribbling' => 0.35, 'defending' => 0, 'physical' => 0]],
+            ['name' => 'Wide Playmaker', 'weights' => ['pace' => 0.15, 'shooting' => 0.05, 'passing' => 0.45, 'dribbling' => 0.3, 'defending' => 0, 'physical' => 0.05]],
+        ],
+        'CF' => [
+            ['name' => 'Advanced Forward', 'weights' => ['pace' => 0.25, 'shooting' => 0.3, 'passing' => 0.1, 'dribbling' => 0.3, 'defending' => 0, 'physical' => 0.05]],
+            ['name' => 'Poacher', 'weights' => ['pace' => 0.35, 'shooting' => 0.45, 'passing' => 0, 'dribbling' => 0.1, 'defending' => 0, 'physical' => 0.1]],
+            ['name' => 'False 9', 'weights' => ['pace' => 0.1, 'shooting' => 0.15, 'passing' => 0.35, 'dribbling' => 0.35, 'defending' => 0, 'physical' => 0.05]],
+            ['name' => 'Target Forward', 'weights' => ['pace' => 0.05, 'shooting' => 0.3, 'passing' => 0.1, 'dribbling' => 0.1, 'defending' => 0, 'physical' => 0.45]],
+        ],
+        'ST' => [
+            ['name' => 'Advanced Forward', 'weights' => ['pace' => 0.25, 'shooting' => 0.3, 'passing' => 0.1, 'dribbling' => 0.3, 'defending' => 0, 'physical' => 0.05]],
+            ['name' => 'Poacher', 'weights' => ['pace' => 0.35, 'shooting' => 0.45, 'passing' => 0, 'dribbling' => 0.1, 'defending' => 0, 'physical' => 0.1]],
+            ['name' => 'False 9', 'weights' => ['pace' => 0.1, 'shooting' => 0.15, 'passing' => 0.35, 'dribbling' => 0.35, 'defending' => 0, 'physical' => 0.05]],
+            ['name' => 'Target Forward', 'weights' => ['pace' => 0.05, 'shooting' => 0.3, 'passing' => 0.1, 'dribbling' => 0.1, 'defending' => 0, 'physical' => 0.45]],
+        ],
+    ];
+
     /** Buurposities, gebruikt om een strafpunt te berekenen als een speler niet expliciet op een positie staat. */
     private const ADJACENCY = [
         'CB' => ['LB', 'RB', 'CDM'],
@@ -117,6 +208,40 @@ final class PositionCompatibility
         }
 
         return max(0.0, $weighted - $distance * self::PENALTY_PER_HOP);
+    }
+
+    /** Alle rolnamen die voor een positie bestaan (voor een keuzelijst in de UI). */
+    public static function roleNamesFor(string $position): array
+    {
+        return array_map(static fn($role) => $role['name'], self::ROLES[$position] ?? []);
+    }
+
+    /**
+     * Suggereert welke FC IQ-rol (zie ROLES) het best bij deze speler past op deze positie,
+     * op basis van welke van zijn 6 hoofdstats het sterkst overeenkomt met het profiel van
+     * elke rol. Geeft null terug als de positie geen rollen heeft (onbekende code).
+     */
+    public static function suggestRole(array $stats, string $position): ?string
+    {
+        $roles = self::ROLES[$position] ?? null;
+        if ($roles === null) {
+            return null;
+        }
+
+        $best = null;
+        $bestScore = -INF;
+        foreach ($roles as $role) {
+            $score = 0.0;
+            foreach ($role['weights'] as $stat => $weight) {
+                $score += $weight * (float) ($stats[$stat] ?? 0);
+            }
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $best = $role['name'];
+            }
+        }
+
+        return $best;
     }
 
     /** Kortste afstand (in hops) tussen om het even welke van de speler-posities en de doelpositie. */

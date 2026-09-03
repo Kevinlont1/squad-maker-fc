@@ -122,4 +122,32 @@ final class Formations
     {
         return self::all()[$formationName] ?? null;
     }
+
+    /**
+     * Aantal verdedigers volgens de gangbare naamgeving (het eerste getal in bv.
+     * "4-3-3" of "3-5-2") - dat is ook hoe FC zelf formaties categoriseert, ook al
+     * verdedigen wingbacks in de praktijk soms mee met de linie erboven.
+     */
+    public static function defenderCount(string $formationName): int
+    {
+        return (int) explode('-', $formationName)[0];
+    }
+
+    /** @return int[] alle unieke verdedigers-aantallen die in de formaties voorkomen, gesorteerd. */
+    public static function availableDefenderCounts(): array
+    {
+        $counts = array_unique(array_map([self::class, 'defenderCount'], array_keys(self::all())));
+        sort($counts);
+        return $counts;
+    }
+
+    /** Filtert de formatielijst (naam => slots) op een gewenst aantal verdedigers. */
+    public static function filterByDefenderCount(array $formations, int $defenderCount): array
+    {
+        return array_filter(
+            $formations,
+            fn ($name) => self::defenderCount($name) === $defenderCount,
+            ARRAY_FILTER_USE_KEY
+        );
+    }
 }

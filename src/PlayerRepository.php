@@ -57,8 +57,8 @@ final class PlayerRepository
 
         try {
             $stmt = $pdo->prepare(
-                'INSERT INTO players (name, overall_rating, pace, shooting, passing, dribbling, defending, physical, gk_rating, club, league, nation, notes)
-                 VALUES (:name, :overall_rating, :pace, :shooting, :passing, :dribbling, :defending, :physical, :gk_rating, :club, :league, :nation, :notes)'
+                'INSERT INTO players (name, overall_rating, pace, shooting, passing, dribbling, defending, physical, gk_rating, always_starter, club, league, nation, notes)
+                 VALUES (:name, :overall_rating, :pace, :shooting, :passing, :dribbling, :defending, :physical, :gk_rating, :always_starter, :club, :league, :nation, :notes)'
             );
             $stmt->execute(self::bindValues($data));
             $playerId = (int) $pdo->lastInsertId();
@@ -82,7 +82,7 @@ final class PlayerRepository
             $stmt = $pdo->prepare(
                 'UPDATE players SET name = :name, overall_rating = :overall_rating, pace = :pace, shooting = :shooting,
                  passing = :passing, dribbling = :dribbling, defending = :defending, physical = :physical,
-                 gk_rating = :gk_rating, club = :club, league = :league, nation = :nation, notes = :notes
+                 gk_rating = :gk_rating, always_starter = :always_starter, club = :club, league = :league, nation = :nation, notes = :notes
                  WHERE id = :id'
             );
             $values = self::bindValues($data);
@@ -117,6 +117,7 @@ final class PlayerRepository
             'defending' => $data['defending'],
             'physical' => $data['physical'],
             'gk_rating' => $data['gk_rating'] !== '' ? $data['gk_rating'] : null,
+            'always_starter' => !empty($data['always_starter']) ? 1 : 0,
             'club' => $data['club'] !== '' ? $data['club'] : null,
             'league' => $data['league'] !== '' ? $data['league'] : null,
             'nation' => $data['nation'] !== '' ? $data['nation'] : null,

@@ -86,7 +86,7 @@ final class AiAdvisor
         $lines[] = "Opstelling:";
         foreach ($lineupResult['assignments'] as $slot) {
             $playerDesc = $slot['player']
-                ? sprintf('%s (score %.1f)', $slot['player']['name'], $slot['score'])
+                ? sprintf('%s (score %.1f, voorgestelde rol: %s)', $slot['player']['name'], $slot['score'], $slot['role'] ?? '-')
                 : 'LEEG';
             $lines[] = "- {$slot['position']}: {$playerDesc}";
         }

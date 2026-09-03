@@ -13,7 +13,7 @@ if ($id && !$player) {
 $defaults = [
     'name' => '', 'overall_rating' => 75,
     'pace' => 70, 'shooting' => 70, 'passing' => 70, 'dribbling' => 70, 'defending' => 70, 'physical' => 70,
-    'gk_rating' => '', 'club' => '', 'league' => '', 'nation' => '', 'notes' => '',
+    'gk_rating' => '', 'always_starter' => 0, 'club' => '', 'league' => '', 'nation' => '', 'notes' => '',
     'positions' => [], 'primary_position' => '',
 ];
 $values = $player ? array_merge($defaults, $player) : $defaults;
@@ -22,7 +22,7 @@ $pageTitle = $player ? 'Speler bewerken: ' . $player['name'] : 'Nieuwe speler';
 require __DIR__ . '/partials/header.php';
 ?>
 
-<form method="post" action="/save_player.php" class="player-form">
+<form method="post" action="<?= url('/save_player.php') ?>" class="player-form">
     <?php if ($id): ?>
         <input type="hidden" name="id" value="<?= (int) $id ?>">
     <?php endif; ?>
@@ -43,6 +43,11 @@ require __DIR__ . '/partials/header.php';
             <input type="number" name="gk_rating" min="1" max="99" value="<?= h((string) $values['gk_rating']) ?>">
         </label>
     </div>
+
+    <label class="field-checkbox">
+        <input type="checkbox" name="always_starter" value="1" <?= !empty($values['always_starter']) ? 'checked' : '' ?>>
+        Altijd in de basis — deze speler moet sowieso opgesteld staan, ongeacht wat de optimizer anders zou kiezen
+    </label>
 
     <h2>Hoofdstats</h2>
     <p class="hint">Dit zijn de 6 stats die bepalen hoe goed een speler op elke positie scoort — vul ze zo nauwkeurig mogelijk in van de kaart.</p>
@@ -98,7 +103,7 @@ require __DIR__ . '/partials/header.php';
 
     <div class="form-actions">
         <button type="submit" class="btn btn-primary"><?= $id ? 'Wijzigingen opslaan' : 'Speler toevoegen' ?></button>
-        <a href="/index.php" class="btn">Annuleren</a>
+        <a href="<?= url('/index.php') ?>" class="btn">Annuleren</a>
     </div>
 </form>
 

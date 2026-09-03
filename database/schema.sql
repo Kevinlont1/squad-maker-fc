@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS players (
     -- Aparte keeper-rating, alleen relevant als de speler op GK gezet kan worden.
     gk_rating TINYINT UNSIGNED NULL,
 
+    -- Verplicht deze speler in de basisopstelling (welke positie precies bepaalt de Optimizer nog steeds).
+    always_starter TINYINT(1) NOT NULL DEFAULT 0,
+
     club VARCHAR(100) NULL,
     league VARCHAR(100) NULL,
     nation VARCHAR(100) NULL,
