@@ -1,8 +1,28 @@
 <?php
 require_once __DIR__ . '/_bootstrap.php';
 
-$evolutions = EvolutionRepository::all();
-$pageTitle = 'Evolutions (' . count($evolutions) . ')';
+$planned = EvolutionRepository::all();
+$eaEvolutions = EaEvolutionRepository::all();
+$eligibleBySlot = EaEvolutionRepository::eligibleBySlot();
+$eaScannedAt = EaEvolutionRepository::lastScannedAt();
+
+// Spelers uit je club, op EA-kaart-ID (stats zonder je eigen geplande evo's).
+$playersByEaId = [];
+foreach (PlayerRepository::all() as $player) {
+    if (!empty($player['ea_item_id'])) {
+        $playersByEaId[(string) $player['ea_item_id']] = $player;
+    }
+}
+
+$live = array_values(array_filter($eaEvolutions, static fn($e) => (int) $e['is_active'] === 1));
+$available = array_values(array_filter($eaEvolutions, static fn($e) => (int) $e['is_active'] === 0));
+$categories = array_values(array_unique(array_filter(array_column($available, 'category'))));
+$evolved = array_values(array_filter($playersByEaId, static fn($p) => !empty($p['ea_evolved'])));
+usort($evolved, static fn($a, $b) => $b['base']['overall_rating'] <=> $a['base']['overall_rating']);
+
+const TOP_CANDIDATES = 10;
+
+$pageTitle = 'Evolutions';
 require __DIR__ . '/partials/header.php';
 ?>
 
@@ -12,11 +32,177 @@ require __DIR__ . '/partials/header.php';
     <p class="flash">Evolution opgeslagen.</p>
 <?php endif; ?>
 
-<p class="hint">Maak hier de evolutions aan die je gebruikt, met de boosts die ze geven. Daarna vink je bij een speler aan welke evo's erop staan.</p>
+<?php if (!$eaScannedAt): ?>
+    <p class="empty-state">Nog geen evolutions uit EA. <a href="<?= url('/club.php') ?>">Scan je club</a> om te zien welke evolutions beschikbaar zijn, welke live lopen en wie er al geëvolueerd is.</p>
+<?php else: ?>
+    <div class="plan-summary">
+        <a class="plan-stat plan-changed" href="#live"><strong><?= count($live) ?></strong><span>live in EA</span></a>
+        <a class="plan-stat plan-new" href="#beschikbaar"><strong><?= count($available) ?></strong><span>beschikbaar</span></a>
+        <a class="plan-stat" href="#geevolueerd"><strong><?= count($evolved) ?></strong><span>spelers al geëvolueerd</span></a>
+        <a class="plan-stat" href="#plannen"><strong><?= count($planned) ?></strong><span>zelf gepland</span></a>
+    </div>
+    <p class="hint">Uit je laatste club-import (<?= h(time_ago($eaScannedAt)) ?>). <a href="<?= url('/club.php') ?>">Opnieuw scannen</a> voor de actuele stand.</p>
 
-<?php if (!$evolutions): ?>
+    <h2 id="live">Live in EA</h2>
+    <?php if (!$live): ?>
+        <p class="empty-state">Er loopt nu geen evolution. Hieronder zie je welke je kunt starten en met welke spelers.</p>
+    <?php else: ?>
+        <div class="evo-live-grid">
+            <?php foreach ($live as $evo): ?>
+                <?php
+                $player = $playersByEaId[(string) $evo['player_ea_item_id']] ?? null;
+                $level = (int) ($evo['current_level'] ?? 0);
+                $total = max(1, (int) $evo['total_levels']);
+                $currentLevel = $evo['levels'][max(0, $level - 1)] ?? null;
+                ?>
+                <section class="evo-live">
+                    <div class="evo-live-head">
+                        <strong><?= h($evo['name']) ?></strong>
+                        <?php if ($evo['ends_at']): ?><span class="dim"><?= h(until_text($evo['ends_at'])) ?></span><?php endif; ?>
+                    </div>
+                    <div class="evo-live-player">
+                        <?php if ($player): ?>
+                            <a href="<?= url('/player_form.php') ?>?id=<?= (int) $player['id'] ?>"><?= h($player['name']) ?></a>
+                            <span class="rating"><?= (int) $player['base']['overall_rating'] ?></span>
+                            <span class="dim"><?= h(implode('/', $player['base_positions'])) ?></span>
+                        <?php else: ?>
+                            <span class="dim">Speler niet in je geïmporteerde club</span>
+                        <?php endif; ?>
+                    </div>
+                    <div class="evo-progress" title="Level <?= $level ?> van <?= $total ?>">
+                        <div class="evo-progress-bar" style="width: <?= round(min($level, $total) / $total * 100) ?>%"></div>
+                    </div>
+                    <div class="dim">Level <?= $level ?> van <?= $total ?></div>
+                    <?php if ($currentLevel): ?>
+                        <?php foreach ($currentLevel['objectives'] as $objective): ?>
+                            <div class="evo-objective">&#9675; <?= h($objective['title']) ?></div>
+                        <?php endforeach; ?>
+                        <?php if ($currentLevel['rewards']): ?>
+                            <div class="evo-rewards"><?php foreach ($currentLevel['rewards'] as $reward): ?><span class="change-chip"><?= h($reward) ?></span><?php endforeach; ?></div>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                </section>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
+
+    <h2 id="beschikbaar">Beschikbaar in EA (<?= count($available) ?>)</h2>
+    <div class="filter-bar">
+        <select id="evo-category" aria-label="Categorie">
+            <option value="">Alle categorieën</option>
+            <?php foreach ($categories as $category): ?>
+                <option value="<?= h($category) ?>" <?= $category === ($categories[0] ?? null) ? 'selected' : '' ?>><?= h($category) ?></option>
+            <?php endforeach; ?>
+        </select>
+        <label class="field-checkbox"><input type="checkbox" id="evo-has-players" checked> Alleen als ik er spelers voor heb</label>
+        <span class="hint" id="evo-count"></span>
+    </div>
+
+    <div class="evo-list">
+        <?php foreach ($available as $evo): ?>
+            <?php
+            $list = EaEvolutionRepository::candidates($evo, $eligibleBySlot[(int) $evo['slot_id']] ?? [], $playersByEaId);
+            $notImported = count($eligibleBySlot[(int) $evo['slot_id']] ?? []) - count($list);
+            $detailUrl = url('/evolution_ea.php') . '?slot=' . (int) $evo['slot_id'];
+            ?>
+            <details class="evo-card" data-category="<?= h($evo['category']) ?>" data-players="<?= count($list) ?>">
+                <summary>
+                    <span class="evo-card-title"><?= h($evo['name']) ?></span>
+                    <?php if ($evo['ovr_boost'] > 0): ?>
+                        <span class="badge badge-evo">+<?= (int) $evo['ovr_boost'] ?> OVR<?= $evo['ovr_cap'] !== null ? ' tot ' . (int) $evo['ovr_cap'] : '' ?></span>
+                    <?php endif; ?>
+                    <span class="badge"><?= (int) $evo['total_levels'] ?> level<?= (int) $evo['total_levels'] === 1 ? '' : 's' ?></span>
+                    <?php if ($evo['repeatable']): ?><span class="badge" title="Herhaalbaar">herhaalbaar</span><?php endif; ?>
+                    <span class="evo-card-meta">
+                        <?php if ($evo['ends_at']): ?><?= h(until_text($evo['enroll_ends_at'] ?: $evo['ends_at'], 'starten kan nog ')) ?> &middot; <?php endif; ?>
+                        <strong><?= count($list) ?></strong> speler<?= count($list) === 1 ? '' : 's' ?> kunnen
+                    </span>
+                </summary>
+
+                <div class="evo-card-body">
+                    <?php if ($evo['description']): ?><p class="hint"><?= h($evo['description']) ?></p><?php endif; ?>
+
+                    <div class="evo-columns">
+                        <div>
+                            <h3>Eisen</h3>
+                            <ul class="evo-reqs">
+                                <?php foreach ($evo['requirements'] as $requirement): ?><li><?= h($requirement) ?></li><?php endforeach; ?>
+                            </ul>
+                            <?php if ($evo['ends_at']): ?>
+                                <p class="dim">Starten tot <?= h(date('d-m-Y H:i', strtotime($evo['enroll_ends_at'] ?: $evo['ends_at']))) ?>,
+                                    afronden tot <?= h(date('d-m-Y H:i', strtotime($evo['ends_at']))) ?></p>
+                            <?php endif; ?>
+                        </div>
+                        <div>
+                            <h3>Beloningen</h3>
+                            <?php foreach ($evo['levels'] as $level): ?>
+                                <?php if (!$level['rewards'] && !$level['objectives']) continue; ?>
+                                <div class="evo-level">
+                                    <strong>Level <?= (int) $level['level'] ?></strong>
+                                    <?php foreach ($level['rewards'] as $reward): ?><span class="change-chip"><?= h($reward) ?></span><?php endforeach; ?>
+                                    <?php foreach ($level['objectives'] as $objective): ?><div class="evo-objective">&#9675; <?= h($objective['title']) ?></div><?php endforeach; ?>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+
+                    <h3>Spelers uit je club die kunnen (<?= count($list) ?>)</h3>
+                    <?php if (!$list): ?>
+                        <p class="dim">Geen van je spelers voldoet aan de eisen.</p>
+                    <?php else: ?>
+                        <p class="hint">Volgens EA's eigen eisencontrole. "Verwacht OVR" telt alleen de OVR-boosts van de evo op (tot de max); grootste winst eerst.</p>
+                        <?php $candidates = array_slice($list, 0, TOP_CANDIDATES); require __DIR__ . '/partials/evo_candidates.php'; ?>
+                        <?php if (count($list) > TOP_CANDIDATES): ?>
+                            <a class="btn btn-small" href="<?= h($detailUrl) ?>">Bekijk alle <?= count($list) ?> spelers</a>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                    <?php if ($notImported > 0): ?>
+                        <p class="dim"><?= $notImported ?> kaart(en) uit je club kunnen ook, maar staan niet in de app (bv. leenspelers die je niet hebt geïmporteerd).</p>
+                    <?php endif; ?>
+                </div>
+            </details>
+        <?php endforeach; ?>
+    </div>
+    <p class="empty-state" id="evo-none" hidden>Geen evolutions in deze selectie.</p>
+
+    <h2 id="geevolueerd">Al geëvolueerd (<?= count($evolved) ?>)</h2>
+    <?php if (!$evolved): ?>
+        <p class="empty-state">Geen van je spelers is in EA geëvolueerd.</p>
+    <?php else: ?>
+        <p class="hint">Kaarten die in EA een evolution hebben doorlopen, met wat er veranderde ten opzichte van de originele kaart. EA geeft niet door wélke evolution het was.</p>
+        <div class="table-wrap">
+            <table class="players-table">
+                <thead><tr><th>Speler</th><th>OVR</th><th>Wat veranderde</th><th>Posities</th><th>Club</th></tr></thead>
+                <tbody>
+                <?php foreach ($evolved as $player): ?>
+                    <?php $baseStats = json_decode((string) ($player['ea_base_stats'] ?? ''), true) ?: []; ?>
+                    <tr>
+                        <td class="player-name"><a href="<?= url('/player_form.php') ?>?id=<?= (int) $player['id'] ?>"><?= h($player['name']) ?></a></td>
+                        <td class="rating"><span class="dim"><?= (int) $player['ea_base_rating'] ?> &rarr;</span> <?= (int) $player['base']['overall_rating'] ?></td>
+                        <td class="changes">
+                            <?php foreach (['pace' => 'PAC', 'shooting' => 'SHO', 'passing' => 'PAS', 'dribbling' => 'DRI', 'defending' => 'DEF', 'physical' => 'PHY'] as $stat => $label): ?>
+                                <?php if (isset($baseStats[$stat]) && $baseStats[$stat] !== (int) $player['base'][$stat]): ?>
+                                    <span class="change-chip up"><?= $label ?> <?= (int) $baseStats[$stat] ?> &rarr; <strong><?= (int) $player['base'][$stat] ?></strong></span>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                            <?php if (!$baseStats): ?><span class="dim">scan opnieuw voor details</span><?php endif; ?>
+                        </td>
+                        <td><?= h(implode('/', $player['base_positions'])) ?></td>
+                        <td><?= h($player['club']) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+<?php endif; ?>
+
+<h2 id="plannen">Zelf plannen (<?= count($planned) ?>)</h2>
+<p class="hint">Eigen evolutions met boosts die je bij een speler aanvinkt, om te zien wat ze doen in je opstelling.</p>
+
+<?php if (!$planned): ?>
     <p class="empty-state">
-        Nog geen evolutions. <a href="<?= url('/evolution_form.php') ?>">Maak je eerste evolution aan</a>.
+        Nog geen eigen evolutions. <a href="<?= url('/evolution_form.php') ?>">Maak er een aan</a>.
     </p>
 <?php else: ?>
     <div class="table-wrap">
@@ -33,7 +219,7 @@ require __DIR__ . '/partials/header.php';
                 </tr>
             </thead>
             <tbody>
-            <?php foreach ($evolutions as $evo): ?>
+            <?php foreach ($planned as $evo): ?>
                 <tr>
                     <td class="player-name">
                         <?= h($evo['name']) ?>
@@ -64,5 +250,31 @@ require __DIR__ . '/partials/header.php';
 <?php endif; ?>
 
 <p><a class="btn btn-primary" href="<?= url('/evolution_form.php') ?>">+ Nieuwe evolution</a></p>
+
+<script>
+(function () {
+    const category = document.getElementById('evo-category');
+    const hasPlayers = document.getElementById('evo-has-players');
+    const count = document.getElementById('evo-count');
+    const none = document.getElementById('evo-none');
+    const cards = [...document.querySelectorAll('.evo-card')];
+    if (!category) return;
+
+    function apply() {
+        let visible = 0;
+        cards.forEach((card) => {
+            const show = (!category.value || card.dataset.category === category.value)
+                && (!hasPlayers.checked || Number(card.dataset.players) > 0);
+            card.hidden = !show;
+            if (show) visible++;
+        });
+        count.textContent = `${visible} van ${cards.length}`;
+        none.hidden = visible > 0;
+    }
+
+    [category, hasPlayers].forEach((el) => el.addEventListener('input', apply));
+    apply();
+})();
+</script>
 
 <?php require __DIR__ . '/partials/footer.php'; ?>

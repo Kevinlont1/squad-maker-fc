@@ -1,0 +1,164 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/Database.php';
+
+/**
+ * Evolutions zoals EA ze aanbiedt (uit de club-scan): beschikbaar, live, eisen,
+ * beloningen per level, en welke kaarten uit je club eraan voldoen.
+ * Los van EvolutionRepository, waarin je zelf evo's plant.
+ */
+final class EaEvolutionRepository
+{
+    /** @return array[] alle evo's, live eerst, met gedecodeerde JSON-velden */
+    public static function all(): array
+    {
+        $rows = Database::connection()->query('SELECT * FROM ea_evolutions ORDER BY sort_order')->fetchAll();
+        return array_map([self::class, 'decode'], $rows);
+    }
+
+    /** @return array<int, string[]> slot_id => lijst van EA-kaart-ID's */
+    public static function eligibleBySlot(): array
+    {
+        $result = [];
+        foreach (Database::connection()->query('SELECT slot_id, ea_item_id FROM ea_evolution_eligible') as $row) {
+            $result[(int) $row['slot_id']][] = (string) $row['ea_item_id'];
+        }
+        return $result;
+    }
+
+    /** @return array[] evo's waar deze kaart nu in kan (niet de live evo's) */
+    public static function availableForItem(string $eaItemId): array
+    {
+        $stmt = Database::connection()->prepare(
+            'SELECT e.* FROM ea_evolutions e JOIN ea_evolution_eligible el ON el.slot_id = e.slot_id
+             WHERE el.ea_item_id = ? AND e.is_active = 0 ORDER BY e.sort_order'
+        );
+        $stmt->execute([$eaItemId]);
+        return array_map([self::class, 'decode'], $stmt->fetchAll());
+    }
+
+    public static function find(int $slotId): ?array
+    {
+        $stmt = Database::connection()->prepare('SELECT * FROM ea_evolutions WHERE slot_id = ?');
+        $stmt->execute([$slotId]);
+        $row = $stmt->fetch();
+        return $row ? self::decode($row) : null;
+    }
+
+    /** Verwachte OVR na een evo: alle OVR-boosts tot de cap, nooit lager dan nu. */
+    public static function expectedOvr(int $currentOvr, array $evo): int
+    {
+        $target = $currentOvr + (int) $evo['ovr_boost'];
+        if ($evo['ovr_cap'] !== null) {
+            $target = min($target, (int) $evo['ovr_cap']);
+        }
+        return max($currentOvr, $target);
+    }
+
+    /**
+     * Spelers uit de app die aan een evo voldoen, grootste OVR-winst eerst
+     * (bij gelijke winst de hoogste uitkomst).
+     *
+     * @param string[] $eligibleIds EA-kaart-ID's
+     * @param array<string, array> $playersByEaId spelers uit PlayerRepository::all()
+     * @return array<int, array{player: array, expected: int, gain: int}>
+     */
+    public static function candidates(array $evo, array $eligibleIds, array $playersByEaId): array
+    {
+        $list = [];
+        foreach ($eligibleIds as $eaId) {
+            if (!isset($playersByEaId[$eaId])) {
+                continue;
+            }
+            $player = $playersByEaId[$eaId];
+            $current = (int) ($player['base']['overall_rating'] ?? $player['overall_rating']);
+            $expected = self::expectedOvr($current, $evo);
+            $list[] = ['player' => $player, 'expected' => $expected, 'gain' => $expected - $current];
+        }
+        usort($list, static fn($a, $b) => [$b['gain'], $b['expected']] <=> [$a['gain'], $a['expected']]);
+        return $list;
+    }
+
+    public static function lastScannedAt(): ?string
+    {
+        $value = Database::connection()->query("SELECT value FROM app_state WHERE name = 'evolutions_scanned_at'")->fetchColumn();
+        return $value === false ? null : $value;
+    }
+
+    /**
+     * Vervangt alle EA-evolutions door die uit de scan. Start zelf geen
+     * transactie (ClubImport doet dat voor de hele import).
+     *
+     * @param array $evolutions het 'evolutions'-deel van de scan
+     */
+    public static function replaceAll(array $evolutions, string $scannedAt): void
+    {
+        $pdo = Database::connection();
+        $pdo->exec('DELETE FROM ea_evolution_eligible');
+        $pdo->exec('DELETE FROM ea_evolutions');
+
+        $insert = $pdo->prepare(
+            'INSERT INTO ea_evolutions (slot_id, name, description, category, status, is_active, player_ea_item_id, current_level,
+                total_levels, timed, ends_at, enroll_ends_at, repeatable, remaining_repetitions, exclusivity, ovr_boost, ovr_cap,
+                requirements, levels, playstyles, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $eligible = $pdo->prepare('INSERT IGNORE INTO ea_evolution_eligible (slot_id, ea_item_id) VALUES (?, ?)');
+
+        foreach (array_values($evolutions['items'] ?? []) as $index => $evo) {
+            $insert->execute([
+                (int) $evo['ea_slot_id'],
+                mb_substr((string) $evo['name'], 0, 150),
+                $evo['description'] ?? null,
+                $evo['category'] ?? null,
+                $evo['status'] ?? null,
+                !empty($evo['is_active']) ? 1 : 0,
+                self::digitsOrNull($evo['player_ea_item_id'] ?? null),
+                $evo['current_level'] ?? null,
+                (int) ($evo['total_levels'] ?? 0),
+                !empty($evo['timed']) ? 1 : 0,
+                self::toDateTime($evo['ends_at'] ?? null),
+                self::toDateTime($evo['enroll_ends_at'] ?? null),
+                !empty($evo['repeatable']) ? 1 : 0,
+                $evo['remaining_repetitions'] ?? null,
+                in_array($evo['exclusivity'] ?? '', ['gk', 'outfield', 'none'], true) ? $evo['exclusivity'] : 'none',
+                max(0, min(99, (int) ($evo['ovr_boost'] ?? 0))),
+                isset($evo['ovr_cap']) ? (int) $evo['ovr_cap'] : null,
+                json_encode(array_values($evo['requirements'] ?? []), JSON_UNESCAPED_UNICODE),
+                json_encode(array_values($evo['levels'] ?? []), JSON_UNESCAPED_UNICODE),
+                json_encode(array_values($evo['playstyles'] ?? []), JSON_UNESCAPED_UNICODE),
+                $index,
+            ]);
+            foreach ($evo['eligible'] ?? [] as $eaItemId) {
+                if (self::digitsOrNull($eaItemId) !== null) {
+                    $eligible->execute([(int) $evo['ea_slot_id'], (string) $eaItemId]);
+                }
+            }
+        }
+
+        $pdo->prepare("REPLACE INTO app_state (name, value) VALUES ('evolutions_scanned_at', ?)")->execute([$scannedAt]);
+    }
+
+    private static function decode(array $row): array
+    {
+        foreach (['requirements', 'levels', 'playstyles'] as $field) {
+            $row[$field] = json_decode((string) $row[$field], true) ?: [];
+        }
+        return $row;
+    }
+
+    private static function toDateTime(?string $iso): ?string
+    {
+        if (!$iso) {
+            return null;
+        }
+        $time = strtotime($iso);
+        return $time ? date('Y-m-d H:i:s', $time) : null;
+    }
+
+    private static function digitsOrNull(mixed $value): ?string
+    {
+        return $value !== null && ctype_digit((string) $value) ? (string) $value : null;
+    }
+}

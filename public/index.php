@@ -12,9 +12,21 @@ require __DIR__ . '/partials/header.php';
 
 <?php if (!$players): ?>
     <p class="empty-state">
-        Nog geen spelers toegevoegd. <a href="<?= url('/player_form.php') ?>">Voeg je eerste speler toe</a>.
+        Nog geen spelers. <a href="<?= url('/club.php') ?>">Scan je EA-club</a> of <a href="<?= url('/player_form.php') ?>">voeg zelf een speler toe</a>.
     </p>
 <?php else: ?>
+    <div class="filter-bar">
+        <input type="search" id="filter-text" placeholder="Zoek op naam, club, competitie of land" aria-label="Zoeken">
+        <select id="filter-position" aria-label="Positie">
+            <option value="">Alle posities</option>
+            <?php foreach (PositionCompatibility::LABELS as $code => $label): ?>
+                <option value="<?= h($code) ?>"><?= h($code) ?> - <?= h($label) ?></option>
+            <?php endforeach; ?>
+        </select>
+        <label class="field-checkbox"><input type="checkbox" id="filter-loans"> Leenspelers verbergen</label>
+        <span class="hint" id="filter-count"></span>
+    </div>
+
     <div class="table-wrap">
         <table class="players-table">
             <thead>
@@ -34,11 +46,19 @@ require __DIR__ . '/partials/header.php';
             </thead>
             <tbody>
             <?php foreach ($players as $player): ?>
-                <tr>
+                <tr data-search="<?= h(mb_strtolower(implode(' ', [$player['name'], $player['club'], $player['league'], $player['nation']]))) ?>"
+                    data-positions="<?= h(implode(' ', $player['positions'])) ?>"
+                    data-loan="<?= !empty($player['is_loan']) ? '1' : '0' ?>">
                     <td class="player-name">
                         <?= h($player['name']) ?>
                         <?php if (!empty($player['always_starter'])): ?>
                             <span class="badge badge-starter" title="Altijd in de basis">&starf; basis</span>
+                        <?php endif; ?>
+                        <?php if (!empty($player['ea_evolved'])): ?>
+                            <span class="badge badge-ea-evo" title="Geëvolueerd in EA: <?= (int) $player['ea_base_rating'] ?> &rarr; <?= (int) $player['base']['overall_rating'] ?>. Deze stats zitten al in de kaart.">EA-evo</span>
+                        <?php endif; ?>
+                        <?php if (!empty($player['is_loan'])): ?>
+                            <span class="badge" title="Leenspeler">leen</span>
                         <?php endif; ?>
                         <?php if ($player['evolutions']): ?>
                             <br><?php require __DIR__ . '/partials/evo_badges.php'; ?>
@@ -76,6 +96,32 @@ require __DIR__ . '/partials/header.php';
     <p>
         <a class="btn btn-primary" href="<?= url('/optimize.php') ?>">Bereken beste opstelling &rarr;</a>
     </p>
+
+    <script>
+    (function () {
+        const text = document.getElementById('filter-text');
+        const position = document.getElementById('filter-position');
+        const loans = document.getElementById('filter-loans');
+        const count = document.getElementById('filter-count');
+        const rows = [...document.querySelectorAll('.players-table tbody tr')];
+
+        function apply() {
+            const q = text.value.trim().toLowerCase();
+            const pos = position.value;
+            let visible = 0;
+            rows.forEach((row) => {
+                const show = (!q || row.dataset.search.includes(q))
+                    && (!pos || row.dataset.positions.split(' ').includes(pos))
+                    && !(loans.checked && row.dataset.loan === '1');
+                row.hidden = !show;
+                if (show) visible++;
+            });
+            count.textContent = visible === rows.length ? '' : `${visible} van ${rows.length}`;
+        }
+
+        [text, position, loans].forEach((el) => el.addEventListener('input', apply));
+    })();
+    </script>
 <?php endif; ?>
 
 <?php require __DIR__ . '/partials/footer.php'; ?>

@@ -117,6 +117,104 @@ final class PlayerRepository
         $pdo->prepare('DELETE FROM players WHERE id = ?')->execute([$id]);
     }
 
+    /**
+     * Slaat een gescande EA-kaart op (nieuw als $id null is). Werkt alleen de
+     * kaartgegevens bij: "altijd in de basis", notities en geplande evolutions
+     * blijven zoals je ze zelf hebt ingesteld. Start zelf geen transactie, dat
+     * doet ClubImport voor de hele import in één keer.
+     *
+     * @param array $card speler uit storage/club-scan.json
+     */
+    public static function saveFromScan(?int $id, array $card, string $scannedAt): int
+    {
+        $pdo = Database::connection();
+        $values = [
+            'ea_item_id' => $card['ea_item_id'],
+            'ea_definition_id' => $card['ea_definition_id'] ?? null,
+            'name' => $card['name'],
+            'overall_rating' => $card['overall_rating'],
+            'pace' => $card['pace'],
+            'shooting' => $card['shooting'],
+            'passing' => $card['passing'],
+            'dribbling' => $card['dribbling'],
+            'defending' => $card['defending'],
+            'physical' => $card['physical'],
+            'gk_rating' => $card['gk_rating'] ?? null,
+            'club' => $card['club'] ?? null,
+            'league' => $card['league'] ?? null,
+            'nation' => $card['nation'] ?? null,
+            'is_loan' => !empty($card['is_loan']) ? 1 : 0,
+            'ea_evolved' => !empty($card['ea_evolved']) ? 1 : 0,
+            'ea_base_rating' => $card['ea_base_rating'] ?? null,
+            'ea_base_stats' => self::encodeBaseStats($card),
+            'last_scanned_at' => $scannedAt,
+        ];
+        $columns = array_keys($values);
+
+        if ($id === null) {
+            $pdo->prepare('INSERT INTO players (' . implode(', ', $columns) . ') VALUES (:' . implode(', :', $columns) . ')')
+                ->execute($values);
+            $id = (int) $pdo->lastInsertId();
+        } else {
+            $set = implode(', ', array_map(static fn($c) => "$c = :$c", $columns));
+            $values['id'] = $id;
+            $pdo->prepare("UPDATE players SET $set WHERE id = :id")->execute($values);
+            $pdo->prepare('DELETE FROM player_positions WHERE player_id = ?')->execute([$id]);
+        }
+
+        self::savePositions($id, $card['positions'], $card['primary_position']);
+
+        return $id;
+    }
+
+    /**
+     * Werkt voor een ongewijzigde kaart alleen de achtergrondgegevens bij
+     * (scantijd, EA-evo-info), zonder posities e.d. opnieuw te schrijven.
+     */
+    public static function refreshScanMeta(int $id, array $card, string $scannedAt): void
+    {
+        static $stmt = null;
+        $stmt ??= Database::connection()->prepare(
+            'UPDATE players SET last_scanned_at = ?, ea_definition_id = ?, ea_evolved = ?, ea_base_rating = ?, ea_base_stats = ? WHERE id = ?'
+        );
+        $stmt->execute([
+            $scannedAt,
+            $card['ea_definition_id'] ?? null,
+            !empty($card['ea_evolved']) ? 1 : 0,
+            $card['ea_base_rating'] ?? null,
+            self::encodeBaseStats($card),
+            $id,
+        ]);
+    }
+
+    private static function encodeBaseStats(array $card): ?string
+    {
+        $stats = $card['ea_base_stats'] ?? null;
+        if (!is_array($stats)) {
+            return null;
+        }
+        $clean = [];
+        foreach (['pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical'] as $stat) {
+            if (!isset($stats[$stat]) || !is_int($stats[$stat])) {
+                return null;
+            }
+            $clean[$stat] = $stats[$stat];
+        }
+        return json_encode($clean);
+    }
+
+    /** @param int[] $ids */
+    public static function deleteMany(array $ids): void
+    {
+        if (!$ids) {
+            return;
+        }
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        Database::connection()
+            ->prepare("DELETE FROM players WHERE id IN ($placeholders)")
+            ->execute(array_map('intval', $ids));
+    }
+
     private static function bindValues(array $data): array
     {
         return [

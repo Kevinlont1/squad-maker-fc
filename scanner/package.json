@@ -1,0 +1,15 @@
+{
+  "name": "squad-maker-fc-scanner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Scant je EA FC Ultimate Team club en schrijft hem weg voor Squad Maker FC.",
+  "scripts": {
+    "open": "node open-chrome.js",
+    "scan": "node scan.js",
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "playwright-core": "^1.48.0"
+  }
+}

@@ -33,6 +33,7 @@ function load_config(): array
         'db_user' => $env['DB_USER'] ?? 'root',
         'db_pass' => $env['DB_PASS'] ?? '',
         'anthropic_api_key' => $env['ANTHROPIC_API_KEY'] ?? '',
+        'node_binary' => $env['NODE_BINARY'] ?? '',
     ];
 
     return $config;

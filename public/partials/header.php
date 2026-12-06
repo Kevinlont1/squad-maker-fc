@@ -14,12 +14,27 @@
     <div class="topbar-inner">
         <a class="brand" href="<?= url('/index.php') ?>">Squad Maker <span>FC</span></a>
         <nav>
-            <a href="<?= url('/index.php') ?>">Spelers</a>
-            <a href="<?= url('/player_form.php') ?>">+ Nieuwe speler</a>
-            <a href="<?= url('/evolutions.php') ?>">Evolutions</a>
-            <a href="<?= url('/optimize.php') ?>">Opstelling berekenen</a>
+            <?php
+            $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? '');
+            $navItems = [
+                'index.php' => 'Spelers',
+                'squads.php' => 'Squads',
+                'objectives.php' => 'Objectives',
+                'evolutions.php' => 'Evolutions',
+                'optimize.php' => 'Opstelling berekenen',
+                'club.php' => 'Club scannen',
+            ];
+            $navAliases = ['player_form.php' => 'index.php', 'evolution_form.php' => 'evolutions.php', 'evolution_ea.php' => 'evolutions.php'];
+            $activeScript = $navAliases[$currentScript] ?? $currentScript;
+            ?>
+            <?php foreach ($navItems as $script => $label): ?>
+                <a href="<?= url('/' . $script) ?>" class="<?= $script === $activeScript ? 'is-active' : '' ?>"><?= h($label) ?></a>
+            <?php endforeach; ?>
         </nav>
     </div>
 </header>
 <main class="page">
     <h1><?= h($pageTitle) ?></h1>
+    <?php foreach (take_flashes() as $flashMessage): ?>
+        <p class="<?= $flashMessage['type'] === 'error' ? 'error' : 'flash' ?>"><?= nl2br(h($flashMessage['message'])) ?></p>
+    <?php endforeach; ?>

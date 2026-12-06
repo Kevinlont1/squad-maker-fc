@@ -1,0 +1,5 @@
+{
+  "ea_url": "https://www.ea.com/ea-sports-fc/ultimate-team/web-app/",
+  "chrome_debug_port": 9223,
+  "output": "../storage/club-scan.json"
+}

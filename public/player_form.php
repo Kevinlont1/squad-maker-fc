@@ -22,6 +22,7 @@ $values = $player
     : $defaults;
 $selectedEvolutionIds = $player ? array_map(static fn($e) => (int) $e['id'], $player['evolutions']) : [];
 $allEvolutions = EvolutionRepository::all();
+$eaOptions = !empty($player['ea_item_id']) ? EaEvolutionRepository::availableForItem((string) $player['ea_item_id']) : [];
 
 $pageTitle = $player ? 'Speler bewerken: ' . $player['name'] : 'Nieuwe speler';
 require __DIR__ . '/partials/header.php';
@@ -30,6 +31,17 @@ require __DIR__ . '/partials/header.php';
 <form method="post" action="<?= url('/save_player.php') ?>" class="player-form">
     <?php if ($id): ?>
         <input type="hidden" name="id" value="<?= (int) $id ?>">
+    <?php endif; ?>
+
+    <?php if (!empty($player['ea_item_id'])): ?>
+        <p class="notice">
+            Deze speler komt uit je EA-club<?= !empty($player['last_scanned_at']) ? ' (laatst gescand ' . h(date('d-m-Y H:i', strtotime($player['last_scanned_at']))) . ')' : '' ?>.
+            Naam, stats, posities en club worden bij de volgende scan weer gelijkgezet met EA.
+            "Altijd in de basis", notities en evolutions blijven wel staan.
+            <?php if (!empty($player['ea_evolved'])): ?>
+                <br>Deze kaart is in EA al geëvolueerd (<?= (int) $player['ea_base_rating'] ?> &rarr; <?= (int) $player['base']['overall_rating'] ?>); die stats zitten al in de kaart hieronder. Evolutions die je hier aanvinkt komen daar bovenop, handig om een volgende evo te plannen.
+            <?php endif; ?>
+        </p>
     <?php endif; ?>
 
     <div class="form-grid">
@@ -111,6 +123,23 @@ require __DIR__ . '/partials/header.php';
             <div class="evo-preview-stats" id="evo-preview-stats"></div>
             <div class="evo-preview-positions" id="evo-preview-positions"></div>
         </div>
+    <?php endif; ?>
+
+    <?php if ($eaOptions): ?>
+        <h2>Kan in deze EA-evolutions (<?= count($eaOptions) ?>)</h2>
+        <p class="hint">Volgens EA's eigen eisen, uit je laatste club-scan. Details op de <a href="<?= url('/evolutions.php') ?>#beschikbaar">Evolutions-pagina</a>.</p>
+        <ul class="evo-options">
+            <?php foreach ($eaOptions as $option): ?>
+                <li>
+                    <strong><?= h($option['name']) ?></strong>
+                    <span class="dim"><?= h($option['category']) ?></span>
+                    <?php if ($option['ovr_boost'] > 0): ?>
+                        <span class="badge badge-evo">+<?= (int) $option['ovr_boost'] ?> OVR<?= $option['ovr_cap'] !== null ? ' tot ' . (int) $option['ovr_cap'] : '' ?></span>
+                    <?php endif; ?>
+                    <?php if ($option['ends_at']): ?><span class="dim"><?= h(until_text($option['enroll_ends_at'] ?: $option['ends_at'])) ?></span><?php endif; ?>
+                </li>
+            <?php endforeach; ?>
+        </ul>
     <?php endif; ?>
 
     <h2>Extra info <small>(optioneel)</small></h2>
