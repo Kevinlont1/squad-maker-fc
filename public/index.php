@@ -40,20 +40,25 @@ require __DIR__ . '/partials/header.php';
                         <?php if (!empty($player['always_starter'])): ?>
                             <span class="badge badge-starter" title="Altijd in de basis">&starf; basis</span>
                         <?php endif; ?>
+                        <?php if ($player['evolutions']): ?>
+                            <br><?php require __DIR__ . '/partials/evo_badges.php'; ?>
+                        <?php endif; ?>
                     </td>
-                    <td class="rating"><?= (int) $player['overall_rating'] ?></td>
+                    <?php if (!empty($player['boosts']['overall_rating'])): ?>
+                        <td class="rating stat-boosted" title="Basis <?= (int) $player['base']['overall_rating'] ?>, evo <?= sprintf('%+d', $player['boosts']['overall_rating']) ?>"><?= (int) $player['overall_rating'] ?><small><?= sprintf('%+d', $player['boosts']['overall_rating']) ?></small></td>
+                    <?php else: ?>
+                        <td class="rating"><?= (int) $player['overall_rating'] ?></td>
+                    <?php endif; ?>
                     <td>
                         <?php foreach ($player['positions'] as $code): ?>
-                            <span class="badge <?= $code === $player['primary_position'] ? 'badge-primary' : '' ?>"
-                                  title="<?= h(PositionCompatibility::LABELS[$code] ?? $code) ?>"><?= h($code) ?></span>
+                            <?php $isEvo = in_array($code, $player['evo_positions'], true); ?>
+                            <span class="badge <?= $code === $player['primary_position'] ? 'badge-primary' : ($isEvo ? 'badge-evo' : '') ?>"
+                                  title="<?= h(PositionCompatibility::LABELS[$code] ?? $code) ?><?= $isEvo ? ' (via evolution)' : '' ?>"><?= h($code) ?></span>
                         <?php endforeach; ?>
                     </td>
-                    <td><?= (int) $player['pace'] ?></td>
-                    <td><?= (int) $player['shooting'] ?></td>
-                    <td><?= (int) $player['passing'] ?></td>
-                    <td><?= (int) $player['dribbling'] ?></td>
-                    <td><?= (int) $player['defending'] ?></td>
-                    <td><?= (int) $player['physical'] ?></td>
+                    <?php foreach (['pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical'] as $stat): ?>
+                        <?php require __DIR__ . '/partials/stat_cell.php'; ?>
+                    <?php endforeach; ?>
                     <td><?= h($player['club']) ?></td>
                     <td class="actions">
                         <a href="<?= url('/player_form.php') ?>?id=<?= (int) $player['id'] ?>">Bewerk</a>

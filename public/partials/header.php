@@ -16,6 +16,7 @@
         <nav>
             <a href="<?= url('/index.php') ?>">Spelers</a>
             <a href="<?= url('/player_form.php') ?>">+ Nieuwe speler</a>
+            <a href="<?= url('/evolutions.php') ?>">Evolutions</a>
             <a href="<?= url('/optimize.php') ?>">Opstelling berekenen</a>
         </nav>
     </div>

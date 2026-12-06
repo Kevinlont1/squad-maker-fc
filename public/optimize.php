@@ -98,6 +98,9 @@ require __DIR__ . '/partials/header.php';
                 <div class="pitch-slot-position"><?= h($slot['position']) ?></div>
                 <?php if ($slot['player']): ?>
                     <div class="pitch-slot-name"><?= h($slot['player']['name']) ?></div>
+                    <?php if (!empty($slot['player']['evolutions'])): ?>
+                        <div class="pitch-slot-evo" title="<?= h(implode(', ', array_column($slot['player']['evolutions'], 'name'))) ?>">evo &times;<?= count($slot['player']['evolutions']) ?></div>
+                    <?php endif; ?>
                     <div class="pitch-slot-score"><?= number_format($slot['score'], 1) ?></div>
                     <?php if ($slot['role']): ?>
                         <div class="pitch-slot-role"><?= h($slot['role']) ?></div>
@@ -124,7 +127,9 @@ require __DIR__ . '/partials/header.php';
                     <?php $roleOptions = PositionCompatibility::roleNamesFor($slot['position']); ?>
                     <tr>
                         <td><span class="badge badge-primary"><?= h($slot['position']) ?></span></td>
-                        <td class="player-name"><?= h($slot['player']['name']) ?></td>
+                        <td class="player-name"><?= h($slot['player']['name']) ?>
+                            <?php $player = $slot['player']; require __DIR__ . '/partials/evo_badges.php'; ?>
+                        </td>
                         <td>
                             <?php if ($roleOptions): ?>
                                 <select class="role-select" name="role_slot_<?= (int) $slot['slot_index'] ?>">
@@ -167,15 +172,14 @@ require __DIR__ . '/partials/header.php';
                 <tbody>
                 <?php foreach ($result['bench'] as $player): ?>
                     <tr>
-                        <td class="player-name"><?= h($player['name']) ?></td>
+                        <td class="player-name"><?= h($player['name']) ?>
+                            <?php require __DIR__ . '/partials/evo_badges.php'; ?>
+                        </td>
                         <td class="rating"><?= (int) $player['overall_rating'] ?></td>
                         <td><?= h(implode(', ', $player['positions'])) ?></td>
-                        <td><?= (int) $player['pace'] ?></td>
-                        <td><?= (int) $player['shooting'] ?></td>
-                        <td><?= (int) $player['passing'] ?></td>
-                        <td><?= (int) $player['dribbling'] ?></td>
-                        <td><?= (int) $player['defending'] ?></td>
-                        <td><?= (int) $player['physical'] ?></td>
+                        <?php foreach (['pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical'] as $stat): ?>
+                            <?php require __DIR__ . '/partials/stat_cell.php'; ?>
+                        <?php endforeach; ?>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>

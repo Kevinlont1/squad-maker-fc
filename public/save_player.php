@@ -41,10 +41,12 @@ $data = [
     'notes' => trim($_POST['notes'] ?? ''),
 ];
 
+$evolutionIds = array_values(array_filter(array_map('intval', (array) ($_POST['evolutions'] ?? []))));
+
 if ($id) {
-    PlayerRepository::update($id, $data, $positions, $primaryPosition);
+    PlayerRepository::update($id, $data, $positions, $primaryPosition, $evolutionIds);
 } else {
-    PlayerRepository::create($data, $positions, $primaryPosition);
+    PlayerRepository::create($data, $positions, $primaryPosition, $evolutionIds);
 }
 
 header('Location: ' . url('/index.php'));

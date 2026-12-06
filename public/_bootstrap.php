@@ -6,6 +6,7 @@ ini_set('display_errors', '1');
 
 require_once __DIR__ . '/../src/Database.php';
 require_once __DIR__ . '/../src/PlayerRepository.php';
+require_once __DIR__ . '/../src/EvolutionRepository.php';
 require_once __DIR__ . '/../src/PositionCompatibility.php';
 require_once __DIR__ . '/../src/Formations.php';
 require_once __DIR__ . '/../src/Optimizer.php';

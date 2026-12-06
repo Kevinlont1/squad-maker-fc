@@ -34,6 +34,10 @@ Vereist: PHP 8.1+ met `pdo_mysql`, en een MySQL/MariaDB-server (bv. via XAMPP).
    mysql -u root squad_maker_fc < database/schema.sql
    ```
 
+   Heb je de database al van een eerdere versie? Importeer `schema.sql` dan
+   gewoon opnieuw: nieuwe tabellen (zoals die voor evolutions) worden
+   toegevoegd en je bestaande spelers blijven staan.
+
 2. **Configuratie**
    ```
    cp .env.example .env
@@ -59,13 +63,18 @@ Vereist: PHP 8.1+ met `pdo_mysql`, en een MySQL/MariaDB-server (bv. via XAMPP).
 
 ## Gebruik
 
-1. Voeg spelers toe via **+ Nieuwe speler**: naam, rating, de 6 hoofdstats, en
-   vink alle posities aan die de speler kan spelen (bij een evolution die een
-   nieuwe positie vrijspeelt, vink je die gewoon extra aan).
-2. Ga naar **Opstelling berekenen**, kies een formatie of laat het algoritme
+1. Voeg spelers toe via **+ Nieuwe speler**: naam, rating, de 6 hoofdstats en
+   de posities van de **basiskaart** (zonder evolutions).
+2. Maak onder **Evolutions** de evo's aan die je gebruikt: per evo de boosts
+   (OVR, PAC, SHO, PAS, DRI, DEF, PHY, GK) en eventuele extra posities. Vink
+   daarna bij een speler aan welke evo's erop staan. De app telt de boosts op
+   bij de basiskaart (max 99) en voegt de extra posities toe. Het overzicht, de
+   opstelling en de AI-toelichting rekenen met die stats; in paars zie je wat
+   er door een evo bij is gekomen.
+3. Ga naar **Opstelling berekenen**, kies een formatie of laat het algoritme
    automatisch de beste formatie kiezen, en bekijk de opstelling op het veld
    plus wie er op de bank staat.
-3. Vink "Vraag ook AI-toelichting" aan voor een korte analyse in gewone taal
+4. Vink "Vraag ook AI-toelichting" aan voor een korte analyse in gewone taal
    (vereist `ANTHROPIC_API_KEY`).
 
 ## Projectstructuur
@@ -73,6 +82,6 @@ Vereist: PHP 8.1+ met `pdo_mysql`, en een MySQL/MariaDB-server (bv. via XAMPP).
 ```
 config/     configuratie (.env inlezen)
 database/   schema.sql
-src/        domeinlogica (Database, PlayerRepository, PositionCompatibility, Formations, Optimizer, AiAdvisor)
+src/        domeinlogica (Database, PlayerRepository, EvolutionRepository, PositionCompatibility, Formations, Optimizer, AiAdvisor)
 public/     webroot: pagina's + assets
 ```

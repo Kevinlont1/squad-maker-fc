@@ -86,7 +86,7 @@ final class AiAdvisor
         $lines[] = "Opstelling:";
         foreach ($lineupResult['assignments'] as $slot) {
             $playerDesc = $slot['player']
-                ? sprintf('%s (score %.1f, voorgestelde rol: %s)', $slot['player']['name'], $slot['score'], $slot['role'] ?? '-')
+                ? sprintf('%s (score %.1f, voorgestelde rol: %s)%s', $slot['player']['name'], $slot['score'], $slot['role'] ?? '-', self::evoSuffix($slot['player']))
                 : 'LEEG';
             $lines[] = "- {$slot['position']}: {$playerDesc}";
         }
@@ -96,7 +96,7 @@ final class AiAdvisor
             $lines[] = "Bank (niet opgesteld):";
             foreach ($lineupResult['bench'] as $player) {
                 $lines[] = sprintf(
-                    '- %s (OVR %d, posities: %s, PAC %d SHO %d PAS %d DRI %d DEF %d PHY %d)',
+                    '- %s (OVR %d, posities: %s, PAC %d SHO %d PAS %d DRI %d DEF %d PHY %d)%s',
                     $player['name'],
                     $player['overall_rating'],
                     implode('/', $player['positions']),
@@ -105,7 +105,8 @@ final class AiAdvisor
                     $player['passing'],
                     $player['dribbling'],
                     $player['defending'],
-                    $player['physical']
+                    $player['physical'],
+                    self::evoSuffix($player)
                 );
             }
         }
@@ -119,5 +120,12 @@ final class AiAdvisor
         }
 
         return implode("\n", $lines);
+    }
+
+    /** ", evo's: Pace Merchant, Hard Worker" (stats in de prompt zijn al inclusief evo's). */
+    private static function evoSuffix(array $player): string
+    {
+        $names = array_column($player['evolutions'] ?? [], 'name');
+        return $names ? ', evo\'s: ' . implode(', ', $names) : '';
     }
 }

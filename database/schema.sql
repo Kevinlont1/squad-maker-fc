@@ -42,3 +42,43 @@ CREATE TABLE IF NOT EXISTS player_positions (
     FOREIGN KEY (player_id) REFERENCES players(id) ON DELETE CASCADE,
     UNIQUE KEY uniq_player_position (player_id, position_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Evolutions: een catalogus van evo's die je op spelers kunt zetten. Elke evo geeft
+-- stat-boosts (bovenop de basiskaart) en kan extra posities vrijspelen.
+-- Bestaande database? Importeer dit bestand gewoon opnieuw: alle tabellen gebruiken
+-- IF NOT EXISTS, dus bestaande data blijft staan.
+CREATE TABLE IF NOT EXISTS evolutions (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+
+    overall_boost TINYINT NOT NULL DEFAULT 0,
+    pace_boost TINYINT NOT NULL DEFAULT 0,
+    shooting_boost TINYINT NOT NULL DEFAULT 0,
+    passing_boost TINYINT NOT NULL DEFAULT 0,
+    dribbling_boost TINYINT NOT NULL DEFAULT 0,
+    defending_boost TINYINT NOT NULL DEFAULT 0,
+    physical_boost TINYINT NOT NULL DEFAULT 0,
+    gk_boost TINYINT NOT NULL DEFAULT 0,
+
+    notes VARCHAR(255) NULL,
+
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Posities die een evolution extra vrijspeelt.
+CREATE TABLE IF NOT EXISTS evolution_positions (
+    evolution_id INT UNSIGNED NOT NULL,
+    position_code VARCHAR(4) NOT NULL,
+    PRIMARY KEY (evolution_id, position_code),
+    FOREIGN KEY (evolution_id) REFERENCES evolutions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Welke evolutions op welke speler gezet zijn.
+CREATE TABLE IF NOT EXISTS player_evolutions (
+    player_id INT UNSIGNED NOT NULL,
+    evolution_id INT UNSIGNED NOT NULL,
+    PRIMARY KEY (player_id, evolution_id),
+    FOREIGN KEY (player_id) REFERENCES players(id) ON DELETE CASCADE,
+    FOREIGN KEY (evolution_id) REFERENCES evolutions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

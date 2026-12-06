@@ -2,10 +2,13 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/EvolutionRepository.php';
 
 /**
- * CRUD voor spelers + hun posities. Geeft spelers altijd terug met een
- * 'positions' key (lijst van position codes) erbij, klaar voor de Optimizer.
+ * CRUD voor spelers + hun posities en evolutions. Geeft spelers altijd terug
+ * met een 'positions' key (lijst van position codes) erbij en met de stats
+ * inclusief evo's, klaar voor de Optimizer. De kaart zonder evo's staat onder
+ * 'base' / 'base_positions' (zie EvolutionRepository::applyTo()).
  */
 final class PlayerRepository
 {
@@ -18,13 +21,19 @@ final class PlayerRepository
             return [];
         }
 
-        $positionsByPlayer = self::positionsByPlayer(array_column($players, 'id'));
+        $ids = array_column($players, 'id');
+        $positionsByPlayer = self::positionsByPlayer($ids);
+        $evolutionsByPlayer = EvolutionRepository::forPlayers($ids);
 
         foreach ($players as &$player) {
             $player['positions'] = $positionsByPlayer[$player['id']]['codes'] ?? [];
             $player['primary_position'] = $positionsByPlayer[$player['id']]['primary'] ?? null;
+            $player = EvolutionRepository::applyTo($player, $evolutionsByPlayer[$player['id']] ?? []);
         }
         unset($player);
+
+        // Sorteren op OVR inclusief evo's.
+        usort($players, static fn($a, $b) => [$b['overall_rating'], $a['name']] <=> [$a['overall_rating'], $b['name']]);
 
         return $players;
     }
@@ -43,14 +52,15 @@ final class PlayerRepository
         $player['positions'] = $positions[$id]['codes'] ?? [];
         $player['primary_position'] = $positions[$id]['primary'] ?? null;
 
-        return $player;
+        return EvolutionRepository::applyTo($player, EvolutionRepository::forPlayers([$id])[$id] ?? []);
     }
 
     /**
      * @param string[] $positions position codes
      * @param string|null $primaryPosition moet in $positions zitten (of null)
+     * @param int[] $evolutionIds evo's die op deze speler staan
      */
-    public static function create(array $data, array $positions, ?string $primaryPosition): int
+    public static function create(array $data, array $positions, ?string $primaryPosition, array $evolutionIds = []): int
     {
         $pdo = Database::connection();
         $pdo->beginTransaction();
@@ -64,6 +74,7 @@ final class PlayerRepository
             $playerId = (int) $pdo->lastInsertId();
 
             self::savePositions($playerId, $positions, $primaryPosition);
+            EvolutionRepository::setForPlayer($playerId, $evolutionIds);
 
             $pdo->commit();
             return $playerId;
@@ -73,7 +84,7 @@ final class PlayerRepository
         }
     }
 
-    public static function update(int $id, array $data, array $positions, ?string $primaryPosition): void
+    public static function update(int $id, array $data, array $positions, ?string $primaryPosition, array $evolutionIds = []): void
     {
         $pdo = Database::connection();
         $pdo->beginTransaction();
@@ -91,6 +102,7 @@ final class PlayerRepository
 
             $pdo->prepare('DELETE FROM player_positions WHERE player_id = ?')->execute([$id]);
             self::savePositions($id, $positions, $primaryPosition);
+            EvolutionRepository::setForPlayer($id, $evolutionIds);
 
             $pdo->commit();
         } catch (Throwable $e) {
