@@ -476,3 +476,13 @@ tr.is-extra { display: none; }
 .squad-changes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
 .squad-changes h2 { margin-top: 18px; }
 .squad-changes li { display: flex; align-items: center; gap: 8px; }
+
+/* Exact evo-resultaat */
+.inline-form { display: inline; margin: 0; }
+.btn-inline { margin-top: 0; padding: 4px 10px; font-size: 0.8rem; }
+td a.stat-boosted { text-decoration: none; }
+.preview-card { background: var(--panel); border: 1px solid #a855f7; border-radius: 10px; padding: 14px 18px; margin-bottom: 20px; }
+.preview-card h2 { margin-top: 4px; }
+.preview-table tr.is-final { background: rgba(168, 85, 247, 0.1); }
+.preview-table tr.is-final td { font-weight: 700; }
+.form-actions form { display: inline; }

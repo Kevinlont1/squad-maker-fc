@@ -80,6 +80,90 @@ final class EaEvolutionRepository
         return $list;
     }
 
+    // ---- exacte previews (knop "Bekijk exact") ---------------------------
+
+    /** Slaat EA's preview op, na controle dat het de verwachte vorm heeft. */
+    public static function savePreview(int $slotId, string $eaItemId, array $preview): void
+    {
+        if (!self::isValidPreview($preview)) {
+            throw new InvalidArgumentException('Ongeldige preview.');
+        }
+        Database::connection()
+            ->prepare('REPLACE INTO ea_evolution_previews (slot_id, ea_item_id, preview, fetched_at) VALUES (?, ?, ?, NOW())')
+            ->execute([$slotId, $eaItemId, json_encode($preview)]);
+    }
+
+    /** @return array<string, array> EA-kaart-ID => preview (met 'fetched_at') */
+    public static function previewsForSlot(int $slotId): array
+    {
+        $stmt = Database::connection()->prepare('SELECT ea_item_id, preview, fetched_at FROM ea_evolution_previews WHERE slot_id = ?');
+        $stmt->execute([$slotId]);
+        $result = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $preview = json_decode((string) $row['preview'], true);
+            if (is_array($preview)) {
+                $result[(string) $row['ea_item_id']] = $preview + ['fetched_at' => $row['fetched_at']];
+            }
+        }
+        return $result;
+    }
+
+    /** @return array<int, array<string, true>> slot_id => [EA-kaart-ID => true], om snel te zien wat al opgevraagd is */
+    public static function previewIndex(): array
+    {
+        $result = [];
+        foreach (Database::connection()->query('SELECT slot_id, ea_item_id FROM ea_evolution_previews') as $row) {
+            $result[(int) $row['slot_id']][(string) $row['ea_item_id']] = true;
+        }
+        return $result;
+    }
+
+    /**
+     * Zet een preview om naar een geplande evo (voor EvolutionRepository::save):
+     * boosts = eindkaart min startkaart, extra posities = nieuw in de eindkaart.
+     *
+     * @return array{data: array, positions: string[]}
+     */
+    public static function planFromPreview(array $evo, array $player, array $preview): array
+    {
+        $map = [
+            'overall_rating' => 'overall_boost', 'pace' => 'pace_boost', 'shooting' => 'shooting_boost',
+            'passing' => 'passing_boost', 'dribbling' => 'dribbling_boost', 'defending' => 'defending_boost',
+            'physical' => 'physical_boost',
+        ];
+        $data = [
+            'name' => mb_substr($evo['name'] . ' – ' . $player['name'], 0, 100),
+            'notes' => mb_substr('Exact volgens EA (' . date('d-m-Y', strtotime($preview['fetched_at'] ?? 'now') ?: time()) . ')', 0, 255),
+            'gk_boost' => 0,
+        ];
+        foreach ($map as $stat => $column) {
+            $data[$column] = max(0, (int) $preview['final'][$stat] - (int) $preview['base'][$stat]);
+        }
+        if (!empty($player['gk_rating'])) {
+            // Bij keepers is de OVR-winst ook de keeper-winst.
+            $data['gk_boost'] = $data['overall_boost'];
+        }
+        $positions = array_values(array_diff($preview['final']['positions'], $preview['base']['positions']));
+
+        return ['data' => $data, 'positions' => $positions];
+    }
+
+    private static function isValidPreview(array $preview): bool
+    {
+        foreach (['base', 'final'] as $key) {
+            $card = $preview[$key] ?? null;
+            if (!is_array($card) || !isset($card['positions']) || !is_array($card['positions'])) {
+                return false;
+            }
+            foreach (['overall_rating', 'pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical'] as $stat) {
+                if (!is_int($card[$stat] ?? null) || $card[$stat] < 1 || $card[$stat] > 99) {
+                    return false;
+                }
+            }
+        }
+        return isset($preview['levels']) && is_array($preview['levels']) && $preview['levels'];
+    }
+
     public static function lastScannedAt(): ?string
     {
         $value = Database::connection()->query("SELECT value FROM app_state WHERE name = 'evolutions_scanned_at'")->fetchColumn();
@@ -97,6 +181,7 @@ final class EaEvolutionRepository
         $pdo = Database::connection();
         $pdo->exec('DELETE FROM ea_evolution_eligible');
         $pdo->exec('DELETE FROM ea_evolutions');
+        $pdo->exec('DELETE FROM ea_evolution_previews'); // kaarten kunnen veranderd zijn: opnieuw opvragen
 
         $insert = $pdo->prepare(
             'INSERT INTO ea_evolutions (slot_id, name, description, category, status, is_active, player_ea_item_id, current_level,

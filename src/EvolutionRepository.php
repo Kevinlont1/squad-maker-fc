@@ -95,6 +95,14 @@ final class EvolutionRepository
         Database::connection()->prepare('DELETE FROM evolutions WHERE id = ?')->execute([$id]);
     }
 
+    /** Voegt één evo toe aan een speler; zijn andere evo's blijven staan. */
+    public static function attachToPlayer(int $playerId, int $evolutionId): void
+    {
+        Database::connection()
+            ->prepare('INSERT IGNORE INTO player_evolutions (player_id, evolution_id) VALUES (?, ?)')
+            ->execute([$playerId, $evolutionId]);
+    }
+
     /** @param int[] $evolutionIds vervangt de huidige evo's van de speler */
     public static function setForPlayer(int $playerId, array $evolutionIds): void
     {

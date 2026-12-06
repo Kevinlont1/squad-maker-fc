@@ -1,0 +1,16 @@
+# Alles met Unix-regeleindes (LF), ook op Windows. Voorkomt de "LF will be
+# replaced by CRLF"-waarschuwingen en houdt diffs schoon.
+* text=auto eol=lf
+
+# Windows-scripts houden CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binaire bestanden nooit aanpassen.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary

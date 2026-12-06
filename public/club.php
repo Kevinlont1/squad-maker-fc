@@ -179,20 +179,6 @@ require __DIR__ . '/partials/header.php';
 <?php endif; ?>
 
 <script>
-// Knop uitschakelen tijdens scannen/importeren (voorkomt dubbel klikken).
-document.querySelectorAll('form.js-busy').forEach((form) => {
-    form.addEventListener('submit', (event) => {
-        const button = event.submitter;
-        if (!button) return;
-        const hidden = document.createElement('input');
-        hidden.type = 'hidden';
-        hidden.name = button.name;
-        hidden.value = button.value;
-        form.appendChild(hidden);
-        button.disabled = true;
-        if (button.dataset.busyText) button.textContent = button.dataset.busyText;
-    });
-});
 document.querySelectorAll('.js-toggle-all').forEach((toggle) => {
     toggle.addEventListener('change', () => {
         document.querySelectorAll('.js-delete').forEach((box) => { box.checked = toggle.checked; });

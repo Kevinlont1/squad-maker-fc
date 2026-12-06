@@ -5,6 +5,7 @@ $planned = EvolutionRepository::all();
 $eaEvolutions = EaEvolutionRepository::all();
 $eligibleBySlot = EaEvolutionRepository::eligibleBySlot();
 $eaScannedAt = EaEvolutionRepository::lastScannedAt();
+$previewIndex = EaEvolutionRepository::previewIndex();
 
 // Spelers uit je club, op EA-kaart-ID (stats zonder je eigen geplande evo's).
 $playersByEaId = [];
@@ -151,7 +152,12 @@ require __DIR__ . '/partials/header.php';
                         <p class="dim">Geen van je spelers voldoet aan de eisen.</p>
                     <?php else: ?>
                         <p class="hint">Volgens EA's eigen eisencontrole. "Verwacht OVR" telt alleen de OVR-boosts van de evo op (tot de max); grootste winst eerst.</p>
-                        <?php $candidates = array_slice($list, 0, TOP_CANDIDATES); require __DIR__ . '/partials/evo_candidates.php'; ?>
+                        <?php
+                        $candidates = array_slice($list, 0, TOP_CANDIDATES);
+                        $evoSlotId = (int) $evo['slot_id'];
+                        $previews = $previewIndex[$evoSlotId] ?? [];
+                        require __DIR__ . '/partials/evo_candidates.php';
+                        ?>
                         <?php if (count($list) > TOP_CANDIDATES): ?>
                             <a class="btn btn-small" href="<?= h($detailUrl) ?>">Bekijk alle <?= count($list) ?> spelers</a>
                         <?php endif; ?>
