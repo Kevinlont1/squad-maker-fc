@@ -22,7 +22,9 @@ $previews = EaEvolutionRepository::previewsForSlot($evoSlotId);
 // Exact resultaat van één speler tonen (na "Bekijk exact" of via de link in de tabel).
 $selectedItem = (string) ($_GET['item'] ?? '');
 $selectedPlayer = $playersByEaId[$selectedItem] ?? null;
-$selectedPreview = $previews[$selectedItem] ?? null;
+$selectedPreview = isset($previews[$selectedItem], $selectedPlayer)
+    ? EaEvolutionRepository::withCurrentCard($previews[$selectedItem], $selectedPlayer)
+    : null;
 $plannedName = $selectedPlayer ? mb_substr($evo['name'] . ' – ' . $selectedPlayer['name'], 0, 100) : null;
 $alreadyPlanned = $selectedPlayer && in_array($plannedName, array_column($selectedPlayer['evolutions'], 'name'), true);
 
@@ -58,7 +60,6 @@ require __DIR__ . '/partials/header.php';
                         foreach ($selectedPreview['levels'] as $index => $level) {
                             $rows[] = ['label' => 'Level ' . ($index + 1), 'card' => $level, 'is_base' => false];
                         }
-                        $previous = $selectedPreview['base'];
                         ?>
                         <?php foreach ($rows as $index => $row): ?>
                             <?php $card = $row['card']; $isLast = $index === count($rows) - 1; ?>
@@ -69,9 +70,9 @@ require __DIR__ . '/partials/header.php';
                                     <td class="<?= $diff > 0 ? 'stat-boosted' : '' ?><?= $stat === 'overall_rating' ? ' rating' : '' ?>"><?= (int) $card[$stat] ?><?php if ($diff > 0): ?><small>+<?= $diff ?></small><?php endif; ?></td>
                                 <?php endforeach; ?>
                                 <td><?= h(implode('/', $card['positions'])) ?></td>
-                                <td><?= $card['weak_foot'] !== null ? (int) $card['weak_foot'] . '★' : '–' ?></td>
-                                <td><?= $card['skill_moves'] !== null ? (int) $card['skill_moves'] . '★' : '–' ?></td>
-                                <td><?= (int) $card['playstyles'] ?> / <?= (int) $card['playstyles_plus'] ?></td>
+                                <td><?= ($card['weak_foot'] ?? null) !== null ? (int) $card['weak_foot'] . '★' : '–' ?></td>
+                                <td><?= ($card['skill_moves'] ?? null) !== null ? (int) $card['skill_moves'] . '★' : '–' ?></td>
+                                <td><?= ($card['playstyles'] ?? null) !== null ? (int) $card['playstyles'] . ' / ' . (int) $card['playstyles_plus'] : '–' ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>

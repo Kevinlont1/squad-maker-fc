@@ -45,7 +45,7 @@ switch ($_POST['action'] ?? '') {
             '%s in %s: OVR %d → %d volgens EA.',
             $player['name'],
             $evo['name'],
-            $result['preview']['base']['overall_rating'],
+            (int) $player['base']['overall_rating'],
             $final['overall_rating']
         ));
         break;

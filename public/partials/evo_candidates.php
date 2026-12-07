@@ -28,7 +28,7 @@ $previews ??= [];
                 <td class="<?= $candidate['gain'] > 0 ? 'stat-boosted' : 'dim' ?>"><?= (int) $candidate['expected'] ?><?php if ($candidate['gain'] > 0): ?><small>+<?= (int) $candidate['gain'] ?></small><?php endif; ?></td>
                 <td>
                     <?php if (is_array($preview)): ?>
-                        <?php $exactGain = $preview['final']['overall_rating'] - $preview['base']['overall_rating']; ?>
+                        <?php $exactGain = $preview['final']['overall_rating'] - (int) $player['base']['overall_rating']; ?>
                         <a class="stat-boosted" href="<?= h($detailUrl) ?>" title="Bekijk de kaart per level"><?= (int) $preview['final']['overall_rating'] ?><small><?= sprintf('%+d', $exactGain) ?></small></a>
                     <?php elseif ($preview === true): ?>
                         <a href="<?= h($detailUrl) ?>">bekijk</a>

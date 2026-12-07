@@ -82,6 +82,37 @@ final class EaEvolutionRepository
 
     // ---- exacte previews (knop "Bekijk exact") ---------------------------
 
+    /**
+     * EA's preview geeft als startkaart de ruwe kaartgegevens; bij een kaart die al
+     * in EA geëvolueerd is zijn dat de oude stats van vóór die evo (de levels zelf
+     * bouwen wel voort op de geëvolueerde kaart). Daarom vervangen we de startkaart
+     * door de kaart zoals hij nu in je club staat (uit de club-scan, zonder eigen
+     * geplande evo's). WF/SM/PlayStyles kennen we alleen uit de preview; bij een
+     * geëvolueerde kaart kunnen die verouderd zijn en tonen we ze niet.
+     */
+    public static function withCurrentCard(array $preview, array $player): array
+    {
+        if (empty($player['base']) || !isset($preview['base'])) {
+            return $preview;
+        }
+        $current = $preview['base'];
+        foreach (['overall_rating', 'pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical'] as $stat) {
+            if (isset($player['base'][$stat])) {
+                $current[$stat] = (int) $player['base'][$stat];
+            }
+        }
+        if (!empty($player['base_positions'])) {
+            $current['positions'] = array_values($player['base_positions']);
+        }
+        if (!empty($player['ea_evolved'])) {
+            foreach (['weak_foot', 'skill_moves', 'playstyles', 'playstyles_plus'] as $field) {
+                $current[$field] = null;
+            }
+        }
+        $preview['base'] = $current;
+        return $preview;
+    }
+
     /** Slaat EA's preview op, na controle dat het de verwachte vorm heeft. */
     public static function savePreview(int $slotId, string $eaItemId, array $preview): void
     {
@@ -126,6 +157,7 @@ final class EaEvolutionRepository
      */
     public static function planFromPreview(array $evo, array $player, array $preview): array
     {
+        $preview = self::withCurrentCard($preview, $player);
         $map = [
             'overall_rating' => 'overall_boost', 'pace' => 'pace_boost', 'shooting' => 'shooting_boost',
             'passing' => 'passing_boost', 'dribbling' => 'dribbling_boost', 'defending' => 'defending_boost',
