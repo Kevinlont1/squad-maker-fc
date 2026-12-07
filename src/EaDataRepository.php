@@ -19,6 +19,7 @@ final class EaDataRepository
             foreach (['starters', 'subs', 'reserves'] as $field) {
                 $row[$field] = json_decode((string) $row[$field], true) ?: [];
             }
+            $row['manager'] = json_decode((string) ($row['manager'] ?? ''), true) ?: null;
         }
         return $rows;
     }
@@ -28,8 +29,8 @@ final class EaDataRepository
         $pdo = Database::connection();
         $pdo->exec('DELETE FROM ea_squads');
         $stmt = $pdo->prepare(
-            'INSERT INTO ea_squads (squad_id, name, is_active, formation, formation_code, rating, chemistry, captain_ea_item_id, starters, subs, reserves, sort_order)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO ea_squads (squad_id, name, is_active, formation, formation_code, rating, chemistry, captain_ea_item_id, manager, starters, subs, reserves, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         foreach (array_values($squads) as $index => $squad) {
             if (!isset($squad['ea_squad_id']) || !is_int($squad['ea_squad_id'])) {
@@ -45,12 +46,40 @@ final class EaDataRepository
                 self::intOrNull($squad['rating'] ?? null),
                 self::intOrNull($squad['chemistry'] ?? null),
                 self::digitsOrNull($squad['captain_ea_item_id'] ?? null),
+                self::managerJson($squad['manager'] ?? null),
                 json_encode($starters),
                 json_encode(array_values(array_filter($squad['subs'] ?? [], [self::class, 'digitsOrNull']))),
                 json_encode(array_values(array_filter($squad['reserves'] ?? [], [self::class, 'digitsOrNull']))),
                 $index,
             ]);
         }
+    }
+
+    /** Manager uit de scan, alleen met tekstvelden die we kennen. */
+    private static function managerJson(mixed $manager): ?string
+    {
+        if (!is_array($manager)) {
+            return null;
+        }
+        $clean = [];
+        foreach (['name', 'nation', 'league'] as $field) {
+            $value = $manager[$field] ?? null;
+            $clean[$field] = is_string($value) && trim($value) !== '' ? mb_substr(trim($value), 0, 100) : null;
+        }
+        $clean['ea_item_id'] = self::digitsOrNull($manager['ea_item_id'] ?? null);
+        return $clean['nation'] || $clean['league'] ? json_encode($clean) : null;
+    }
+
+    /** Manager van de actieve EA-squad (of de eerste), of null. */
+    public static function activeManager(): ?array
+    {
+        $squads = self::squads();
+        foreach ($squads as $squad) {
+            if (!empty($squad['is_active'])) {
+                return $squad['manager'];
+            }
+        }
+        return $squads[0]['manager'] ?? null;
     }
 
     // ---- objectives -----------------------------------------------------

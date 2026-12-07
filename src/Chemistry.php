@@ -14,8 +14,8 @@ require_once __DIR__ . '/CardStyle.php';
  * - Icons en Heroes hebben altijd 3 chemistry (als ze op positie staan). Een Icon telt
  *   dubbel voor zijn land en telt mee voor elke competitie in het team. Een Hero telt
  *   gewoon één keer voor zijn competitie en land (zo rekent EA het in je gescande squads).
- * - De manager en speciale kaarten (bv. captains met extra links) telt de app niet mee,
- *   dus EA kan iets hoger uitkomen.
+ * - De manager telt één keer mee voor zijn land en zijn competitie.
+ * - Speciale kaarten met extra links (bv. captains) telt de app niet mee.
  */
 final class Chemistry
 {
@@ -27,9 +27,10 @@ final class Chemistry
      * @param array $lineup lijst van ['position' => code, 'player' => ?array]
      * @param string $positionsKey welke positielijst van de speler telt ('positions' incl. geplande evo's,
      *                             'base_positions' voor de kaart zoals hij nu is)
+     * @param ?array $manager ['nation' => .., 'league' => ..] van de manager, of null
      * @return array{total: int, per_slot: array<int, ?int>}
      */
-    public static function forLineup(array $lineup, string $positionsKey = 'positions'): array
+    public static function forLineup(array $lineup, string $positionsKey = 'positions', ?array $manager = null): array
     {
         $entries = [];
         foreach (array_values($lineup) as $index => $slot) {
@@ -41,7 +42,7 @@ final class Chemistry
             $positions = $player[$positionsKey] ?? $player['positions'] ?? [];
             $entries[$index] = self::meta($player) + ['on' => in_array($slot['position'], $positions, true)];
         }
-        return self::compute($entries);
+        return self::compute($entries, $manager);
     }
 
     /**
@@ -68,9 +69,9 @@ final class Chemistry
      * @param array<int, ?array> $entries per slot: null (leeg) of meta() + ['on' => staat op eigen positie]
      * @return array{total: int, per_slot: array<int, ?int>}
      */
-    public static function compute(array $entries): array
+    public static function compute(array $entries, ?array $manager = null): array
     {
-        $counts = self::counts($entries);
+        $counts = self::counts($entries, $manager);
 
         $perSlot = [];
         $total = 0;
@@ -92,7 +93,7 @@ final class Chemistry
      *
      * @return array{club: array<string, int>, league: array<string, int>, nation: array<string, int>}
      */
-    public static function counts(array $entries): array
+    public static function counts(array $entries, ?array $manager = null): array
     {
         $counts = ['club' => [], 'league' => [], 'nation' => []];
         $icons = 0;
@@ -115,6 +116,15 @@ final class Chemistry
         // Icons tellen mee voor elke competitie.
         foreach ($counts['league'] as $league => $count) {
             $counts['league'][$league] = $count + $icons;
+        }
+        // De manager telt één keer mee voor zijn land en competitie.
+        if ($manager) {
+            foreach (['nation', 'league'] as $type) {
+                $key = self::norm($manager[$type] ?? null);
+                if ($key !== '') {
+                    $counts[$type][$key] = ($counts[$type][$key] ?? 0) + 1;
+                }
+            }
         }
         return $counts;
     }

@@ -1,5 +1,5 @@
 // Draait IN de EA webapp (via page.evaluate). Leest je opgeslagen squads uit:
-// naam, formatie, rating, chemistry, basis-11 (met positie en chemistry per
+// naam, formatie, rating, chemistry, manager, basis-11 (met positie en chemistry per
 // speler), wissels en reserves. Alleen lezen: er wordt niets opgeslagen of gewijzigd.
 //
 // Moet op zichzelf staan (geen imports/closures).
@@ -29,6 +29,38 @@ async function extractSquads(options) {
   const itemId = (slot) => {
     const item = slot && (slot.item || slot._item);
     return item && item.id > 0 ? String(item.id) : null;
+  };
+
+  // Namen van land/competitie (voor de manager) uit de vertalingen van de webapp; de
+  // sleutels bevatten het speljaar, dat zoeken we op met de eerste manager.
+  const localize = (key) => {
+    try {
+      const value = services.Localization.localize(key);
+      return value && value[0] !== '*' ? value : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  let year = null;
+  const leagueName = (leagueId) => {
+    if (year === null) {
+      const now = new Date().getFullYear();
+      year = [now + 1, now, now + 2, now - 1].find((y) => localize(`global.leagueFull.${y}.league${leagueId}`)) || now + 1;
+    }
+    return localize(`global.leagueFull.${year}.league${leagueId}`);
+  };
+  const manager = (squad) => {
+    const raw = safe(() => squad.getManager(), null);
+    const item = raw && (raw.item || raw._item || raw);
+    if (!item || !(item.id > 0)) return null;
+    return {
+      itemId: String(item.id),
+      name: safe(() => item._staticData.name, null) || safe(() => item.getStaticData().name, null),
+      nationId: item.nationId ?? null,
+      leagueId: item.leagueId ?? null,
+      nationName: item.nationId ? localize(`search.nationName.nation${item.nationId}`) : null,
+      leagueName: item.leagueId ? leagueName(item.leagueId) : null,
+    };
   };
 
   // Verse data: de squad-cache van de webapp leegmaken (de webapp heeft hier zelf een functie voor).
@@ -62,6 +94,7 @@ async function extractSquads(options) {
       chemistry: safe(() => squad.getChemistry(), null),
       starRating: safe(() => squad.getStarRating(), null),
       captainItemId: captain ? String(captain.id || captain) : null,
+      manager: manager(squad),
       starters: slots.slice(0, 11).map((slot, index) => ({
         index,
         position: (slot.position && slot.position.typeName) || null,

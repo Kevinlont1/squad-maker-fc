@@ -43,10 +43,47 @@ foreach ((array) ($_GET['pos'] ?? []) as $id => $code) {
     }
 }
 
+// Restricties: alleen spelers die hieraan voldoen doen mee (bv. een volledig Nederlands team).
+$restrictionFields = ['nation' => 'Land', 'league' => 'Competitie', 'club' => 'Club'];
+$restrictionOptions = [];
+foreach (array_keys($restrictionFields) as $field) {
+    $values = array_filter(array_map(static fn($p) => trim((string) ($p[$field] ?? '')), $players), 'strlen');
+    $counted = array_count_values($values);
+    uksort($counted, static fn($a, $b) => [$counted[$b], $a] <=> [$counted[$a], $b]);
+    $restrictionOptions[$field] = $counted;
+}
+$restrictions = [];
+foreach (array_keys($restrictionFields) as $field) {
+    $value = trim((string) ($_GET[$field] ?? ''));
+    $restrictions[$field] = isset($restrictionOptions[$field][$value]) ? $value : '';
+}
+$restrictions['min_ovr'] = max(0, min(99, (int) ($_GET['min_ovr'] ?? 0)));
+$restrictions['no_loans'] = !empty($_GET['no_loans']);
+$hasRestrictions = (bool) array_filter($restrictions);
+
+$matchesRestrictions = static function (array $player) use ($restrictions): bool {
+    foreach (['nation', 'league', 'club'] as $field) {
+        if ($restrictions[$field] !== '' && trim((string) ($player[$field] ?? '')) !== $restrictions[$field]) {
+            return false;
+        }
+    }
+    if ($restrictions['min_ovr'] > 0 && (int) $player['overall_rating'] < $restrictions['min_ovr']) {
+        return false;
+    }
+    return !($restrictions['no_loans'] && !empty($player['is_loan']));
+};
+
 $pool = [];
+$lockedOutsideFilter = [];
 foreach ($players as $player) {
     $id = (int) $player['id'];
     if (in_array($id, $outIds, true)) {
+        continue;
+    }
+    if (!$matchesRestrictions($player)) {
+        if (in_array($id, $mustIds, true)) {
+            $lockedOutsideFilter[] = $player['name'];
+        }
         continue;
     }
     $player['always_starter'] = in_array($id, $mustIds, true) ? 1 : 0;
@@ -55,17 +92,21 @@ foreach ($players as $player) {
 }
 
 /** Link naar deze pagina met dezelfde instellingen, maar andere vaste/uitgesloten spelers (en vaste posities). */
-$linkWith = static function (array $in, array $out, ?array $pos = null) use ($formationParam, $defendersParam, $chemTarget, $wantAi, $pinned): string {
+$linkWith = static function (array $in, array $out, ?array $pos = null) use ($formationParam, $defendersParam, $chemTarget, $wantAi, $pinned, $restrictions): string {
     $in = array_values(array_unique($in));
     $query = ['formation' => $formationParam, 'defenders' => $defendersParam, 'chem' => $chemTarget, 'picked' => 1,
         'in' => $in, 'out' => array_values(array_unique($out)),
-        'pos' => array_intersect_key($pos ?? $pinned, array_flip($in))];
+        'pos' => array_intersect_key($pos ?? $pinned, array_flip($in))]
+        + array_filter($restrictions);
     if ($wantAi) {
         $query['ai'] = 1;
     }
     return url('/optimize.php') . '?' . http_build_query($query) . '#resultaat';
 };
 $without = static fn(array $ids, int $id): array => array_values(array_diff($ids, [$id]));
+
+// De manager van je actieve EA-squad telt mee voor chemistry (uit de laatste scan).
+$manager = EaDataRepository::activeManager();
 
 $result = null;
 $error = null;
@@ -80,11 +121,11 @@ if ($players) {
                 $candidateFormations = Formations::filterByDefenderCount($formations, (int) $defendersParam);
             }
             $result = $chemTarget > 0
-                ? ChemistryOptimizer::bestFormation($pool, $candidateFormations, $chemTarget)
+                ? ChemistryOptimizer::bestFormation($pool, $candidateFormations, $chemTarget, $manager)
                 : Optimizer::bestFormation($pool, $candidateFormations);
         } else {
             $result = $chemTarget > 0
-                ? ChemistryOptimizer::bestLineup($pool, $formations[$formationParam], $chemTarget)
+                ? ChemistryOptimizer::bestLineup($pool, $formations[$formationParam], $chemTarget, $manager)
                 : Optimizer::bestLineup($pool, $formations[$formationParam]);
             $result['formation'] = $formationParam;
         }
@@ -96,7 +137,7 @@ if ($players) {
     // 7 wissels mee; daarvoor nemen we de 7 sterkste spelers van de bank.
     $teamStats = null;
     if ($result) {
-        $chemistry = Chemistry::forLineup($result['assignments']);
+        $chemistry = Chemistry::forLineup($result['assignments'], 'positions', $manager);
         $starters = array_values(array_filter(array_column($result['assignments'], 'player')));
         $subs = $result['bench'];
         usort($subs, static fn($a, $b) => (int) $b['overall_rating'] <=> (int) $a['overall_rating']);
@@ -125,7 +166,9 @@ if ($players) {
     }
 }
 
-$pickerPlayers = $players;
+// In de keuzelijst alleen spelers die aan de restricties voldoen (plus wie al vast of uit staat).
+$pickerPlayers = array_values(array_filter($players, static fn($p) => $matchesRestrictions($p)
+    || in_array((int) $p['id'], $mustIds, true) || in_array((int) $p['id'], $outIds, true)));
 usort($pickerPlayers, static fn($a, $b) => [(int) $b['overall_rating'], $a['name']] <=> [(int) $a['overall_rating'], $b['name']]);
 
 $pageTitle = 'Opstelling berekenen';
@@ -167,6 +210,34 @@ require __DIR__ . '/partials/header.php';
     <button type="submit" class="btn btn-primary">Bereken</button>
 
     <?php if ($players): ?>
+        <div class="restrictions">
+            <div class="restrictions-head">
+                <h3>Restricties</h3>
+                <p class="hint">Alleen spelers die hieraan voldoen komen in de opstelling, bijvoorbeeld een volledig Nederlands team.</p>
+            </div>
+            <div class="restrictions-fields">
+                <?php foreach ($restrictionFields as $field => $label): ?>
+                    <label class="field">
+                        <?= h($label) ?>
+                        <select name="<?= $field ?>">
+                            <option value="">Alle</option>
+                            <?php foreach ($restrictionOptions[$field] as $value => $count): ?>
+                                <option value="<?= h((string) $value) ?>" <?= $restrictions[$field] === (string) $value ? 'selected' : '' ?>><?= h((string) $value) ?> (<?= $count ?>)</option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                <?php endforeach; ?>
+                <label class="field field-narrow">
+                    Minimale OVR
+                    <input type="number" name="min_ovr" min="0" max="99" placeholder="—" value="<?= $restrictions['min_ovr'] ?: '' ?>">
+                </label>
+                <label class="field-checkbox">
+                    <input type="checkbox" name="no_loans" value="1" <?= $restrictions['no_loans'] ? 'checked' : '' ?>>
+                    Geen leenspelers
+                </label>
+            </div>
+        </div>
+
         <div class="picker" id="picker">
             <div class="picker-head">
                 <div>
@@ -228,7 +299,8 @@ require __DIR__ . '/partials/header.php';
 <?php if (!$players): ?>
     <p class="empty-state">Je hebt nog geen spelers. <a href="<?= url('/player_form.php') ?>">Voeg eerst spelers toe</a> voordat je een opstelling kunt berekenen.</p>
 <?php elseif ($error): ?>
-    <p class="error" id="resultaat"><?= h($error) ?></p>
+    <p class="error" id="resultaat"><?= h($error) ?>
+        <?php if ($hasRestrictions): ?><br>Er voldoen <?= count($pool) ?> spelers aan je restricties; maak ze wat ruimer.<?php endif; ?></p>
 <?php elseif ($result): ?>
 
     <div class="result-summary" id="resultaat">
@@ -239,7 +311,7 @@ require __DIR__ . '/partials/header.php';
                 <small><?= $teamStats['with_evos'] ? 'incl. geplande evo\'s' : 'met 7 beste wissels' ?></small>
             </div>
             <?php $chemClass = $teamStats['chemistry'] >= 30 ? 'is-good' : ($teamStats['chemistry'] >= 20 ? 'is-ok' : 'is-low'); ?>
-            <div class="team-stat is-chem <?= $chemClass ?>" title="Chemistry volgens de EA-regels (club, competitie, land, Icons/Heroes). Je manager telt niet mee, dus in EA kan het iets hoger zijn.">
+            <div class="team-stat is-chem <?= $chemClass ?>" title="Chemistry volgens de EA-regels (club, competitie, land, Icons/Heroes)<?= $manager ? ', met je manager ' . h(trim(($manager['name'] ?? '') . ' (' . implode(' · ', array_filter([$manager['nation'] ?? null, $manager['league'] ?? null])) . ')')) : '. Nog geen manager bekend: scan en importeer je club opnieuw' ?>.">
                 <span>Chemistry</span><b><?= (int) $teamStats['chemistry'] ?><em>/33</em></b>
                 <small><?php if ($chemTarget > 0): ?>doel <?= $chemTarget ?><?= $teamStats['chemistry'] >= $chemTarget ? ' &#10003;' : ' niet gehaald' ?><?php else: ?><?= $teamStats['off_position'] ? $teamStats['off_position'] . ' buiten positie' : 'niet meegewogen' ?><?php endif; ?></small>
             </div>
@@ -248,9 +320,34 @@ require __DIR__ . '/partials/header.php';
                 <small>totaal <?= number_format($result['total_score'], 1) ?></small>
             </div>
         </div>
+        <p class="hint manager-line">
+            <?php if ($manager): ?>
+                Manager: <strong><?= h($manager['name'] ?? 'onbekend') ?></strong>
+                <?php $managerLinks = array_filter([$manager['nation'] ?? null, $manager['league'] ?? null]); ?>
+                <?php if ($managerLinks): ?>(<?= h(implode(' · ', $managerLinks)) ?>)<?php endif; ?>,
+                uit je actieve EA-squad. Telt mee voor de chemistry.
+            <?php else: ?>
+                Nog geen manager bekend. Scan en importeer je club opnieuw, dan telt de manager van je actieve squad mee voor de chemistry.
+            <?php endif; ?>
+        </p>
         <?php if ($chemTarget > 0 && $teamStats['chemistry'] < $chemTarget): ?>
             <p class="warning-text">Chemistry <?= $chemTarget ?> is met deze spelers<?= $mustIds || $outIds ? ', vastgezette en uitgesloten spelers' : '' ?> niet gevonden;
                 dit is de opstelling met de hoogste chemistry (<?= (int) $teamStats['chemistry'] ?>). Kies een lager doel of maak spelers los.</p>
+        <?php endif; ?>
+        <?php if ($hasRestrictions): ?>
+            <p class="restriction-chips"><span class="hint">Restricties:</span>
+                <?php foreach (array_filter([
+                    $restrictions['nation'], $restrictions['league'], $restrictions['club'],
+                    $restrictions['min_ovr'] ? 'OVR ' . $restrictions['min_ovr'] . '+' : '',
+                    $restrictions['no_loans'] ? 'geen leenspelers' : '',
+                ]) as $label): ?>
+                    <span class="badge badge-primary"><?= h($label) ?></span>
+                <?php endforeach; ?>
+                <span class="hint">(<?= count($pool) ?> spelers voldoen)</span>
+            </p>
+        <?php endif; ?>
+        <?php if ($lockedOutsideFilter): ?>
+            <p class="warning-text">Niet meegenomen omdat ze niet aan je restricties voldoen: <?= h(implode(', ', $lockedOutsideFilter)) ?>.</p>
         <?php endif; ?>
         <?php if ($mustIds || $outIds): ?>
             <p><?= implode(' &middot; ', array_filter([

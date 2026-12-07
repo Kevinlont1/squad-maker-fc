@@ -7,6 +7,7 @@ const { mapObjectives } = require('../lib/map-objectives');
 const kevin = {
   id: 0, name: 'Kevin', isActive: true, formation: { id: 36, code: 'f4213', name: '4-2-1-3' },
   rating: 86, chemistry: 33, captainItemId: '959740321947',
+  manager: { itemId: '943765665169', name: 'D. De Rossi', nationId: 27, leagueId: 13, nationName: 'Italy', leagueName: 'Premier League' },
   starters: [
     { index: 0, position: 'GK', uniquePosition: 0, itemId: '961586797775', chemistry: 3 },
     { index: 2, position: 'CB', uniquePosition: 4, itemId: '960133163477', chemistry: 3 },
@@ -25,6 +26,14 @@ test('squad: posities, lege plek en unieke wissels', () => {
   assert.deepEqual(squads[0].subs, ['1', '2']);
   assert.equal(squads[1].name, 'Squad 4', 'naamloze squad krijgt een naam');
   assert.deepEqual(failed, ['Kapot']);
+  assert.deepEqual(squads[0].manager, { ea_item_id: '943765665169', name: 'D. De Rossi', nation: 'Italy', league: 'Premier League' });
+  assert.equal(squads[1].manager, null, 'squad zonder manager');
+});
+
+test('manager: onvertaalde namen (*sleutel) worden niet bewaard', () => {
+  const { mapManager } = require('../lib/map-squads');
+  assert.deepEqual(mapManager({ itemId: '1', name: 'X', nationName: 'Germany', leagueName: '*global.leagueFull.2026.league2215' }),
+    { ea_item_id: '1', name: 'X', nation: 'Germany', league: null });
 });
 
 const group = (overrides, tasks) => ({

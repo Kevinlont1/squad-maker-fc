@@ -131,14 +131,14 @@ async function scan() {
     fs.writeFileSync(tmp, JSON.stringify(scan, null, 2));
     fs.renameSync(tmp, OUTPUT); // atomair: de app leest nooit een half bestand
 
-    log(`Klaar: ${players.length} spelers (${scan.counts.loans} leenspelers, ${scan.counts.ea_evolved} met EA-evo).`);
-    if (evolutions) log(`Evolutions: ${scan.counts.evolutions} beschikbaar, ${scan.counts.evolutions_live} live.`);
-    if (squadResult) log(`Squads: ${scan.counts.squads}.`);
-    if (objectives) log(`Objectives: ${scan.counts.objective_groups} groepen, ${scan.counts.objectives_claimable} klaar om te claimen.`);
-    warnings.forEach((warning) => log(warning));
-    if (!result.complete) log('Let op: niet alle pagina\'s konden gelezen worden, de scan is mogelijk onvolledig.');
-    if (problems.length) log(`Overgeslagen (${problems.length}): ${problems.slice(0, 5).join('; ')}${problems.length > 5 ? ' ...' : ''}`);
-    log(`Opgeslagen in ${OUTPUT}`);
+    const found = [`${players.length} spelers`];
+    if (evolutions) found.push(`${scan.counts.evolutions} evolutions`);
+    if (squadResult) found.push(`${scan.counts.squads} squads`);
+    if (objectives) found.push(`${scan.counts.objective_groups} objectives`);
+    log(`Scan klaar: ${found.join(', ')}.`);
+    if (scan.counts.objectives_claimable) log(`${scan.counts.objectives_claimable} objective(s) klaar om te claimen.`);
+    warnings.forEach((warning) => log(`Let op: ${warning}`));
+    if (!result.complete) log('Let op: niet alles kon gelezen worden, scan eventueel nog eens.');
   } finally {
     await browser.close(); // verbreekt alleen de verbinding, Chrome blijft open
   }

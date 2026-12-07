@@ -615,6 +615,27 @@ a.plan-stat:hover { border-color: var(--border-strong); transform: translateY(-2
 .chem-dots.is-zero { color: var(--danger-text); }
 .warning-text { color: var(--warn); background: var(--warn-soft); border: 1px solid rgba(251, 191, 36, 0.4); border-radius: var(--radius-sm); padding: 8px 12px; }
 
+/* ---- restricties (filter op land, competitie, club, ...) -------------- */
+
+.restrictions {
+    flex-basis: 100%;
+    min-width: 0;
+    border-top: 1px solid var(--border);
+    padding-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.restrictions-head h3 { margin: 0 0 4px; }
+.restrictions-head .hint { margin: 0; }
+.restrictions-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; }
+.restrictions-fields .field { min-width: 0; }
+.restrictions-fields select { max-width: 240px; }
+.restrictions-fields .field-narrow input { width: 90px; }
+.restrictions-fields .field-checkbox { padding-bottom: 10px; }
+.restriction-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.restriction-chips .hint { margin: 0; }
+
 /* ---- spelers kiezen (vastzetten / uitsluiten) -------------------------- */
 
 .picker {

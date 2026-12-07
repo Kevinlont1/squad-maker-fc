@@ -21,7 +21,12 @@ switch ($_POST['action'] ?? '') {
         set_time_limit(240);
         $result = ScannerRunner::scan();
         if ($result['ok']) {
-            flash('ok', $result['output']);
+            try {
+                $scan = ClubImport::loadScan();
+                flash('ok', $scan ? ClubImport::summary($scan) : $result['output']);
+            } catch (RuntimeException $e) {
+                flash('error', $e->getMessage());
+            }
         } elseif ($result['exit'] === ScannerRunner::EXIT_NO_CHROME) {
             flash('error', "Het Chrome-venster van de scanner is niet open. Klik eerst op \"Open EA webapp\" en log in.");
         } else {

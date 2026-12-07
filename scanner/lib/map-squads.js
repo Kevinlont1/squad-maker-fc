@@ -2,6 +2,18 @@
 
 const { toPositionCode } = require('./positions');
 
+// Manager telt mee voor chemistry (land + competitie). Alleen leesbare namen bewaren.
+function mapManager(raw) {
+  if (!raw || !raw.itemId) return null;
+  const text = (value) => (typeof value === 'string' && value.trim() && value[0] !== '*' ? value.trim() : null);
+  return {
+    ea_item_id: String(raw.itemId),
+    name: text(raw.name),
+    nation: text(raw.nationName),
+    league: text(raw.leagueName),
+  };
+}
+
 function mapSquad(raw) {
   if (raw.error) return null;
   const starters = (raw.starters || []).map((slot) => ({
@@ -22,6 +34,7 @@ function mapSquad(raw) {
     rating: Number.isInteger(raw.rating) ? raw.rating : null,
     chemistry: Number.isInteger(raw.chemistry) ? raw.chemistry : null,
     captain_ea_item_id: raw.captainItemId || null,
+    manager: mapManager(raw.manager),
     starters,
     subs: [...new Set(raw.subs || [])],
     reserves: [...new Set(raw.reserves || [])],
@@ -34,4 +47,4 @@ function mapSquads(result) {
   return { squads, failed: (result.squads || []).filter((s) => s.error).map((s) => s.name || `Squad ${s.id}`) };
 }
 
-module.exports = { mapSquad, mapSquads };
+module.exports = { mapSquad, mapSquads, mapManager };

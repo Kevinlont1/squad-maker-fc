@@ -19,6 +19,7 @@ require_once __DIR__ . '/PositionCompatibility.php';
  * niets het doel, dan die met de hoogste chemistry.
  *
  * Vastgezette spelers (always_starter) en vaste posities (locked_position) blijven gelden.
+ * De manager (land + competitie) telt mee in de chemistry.
  */
 final class ChemistryOptimizer
 {
@@ -40,8 +41,9 @@ final class ChemistryOptimizer
     private array $scoreCache = [];
     private array $slots;
     private int $target;
+    private ?array $manager;
 
-    private function __construct(array $players, array $slots, int $target)
+    private function __construct(array $players, array $slots, int $target, ?array $manager)
     {
         $this->players = array_values($players);
         foreach ($this->players as $i => $player) {
@@ -50,6 +52,7 @@ final class ChemistryOptimizer
         }
         $this->slots = array_values($slots);
         $this->target = $target;
+        $this->manager = $manager;
     }
 
     /**
@@ -57,9 +60,9 @@ final class ChemistryOptimizer
      *
      * @throws InvalidArgumentException net als Optimizer::bestLineup()
      */
-    public static function bestLineup(array $players, array $slots, int $minChemistry): array
+    public static function bestLineup(array $players, array $slots, int $minChemistry, ?array $manager = null): array
     {
-        $optimizer = new self($players, $slots, $minChemistry);
+        $optimizer = new self($players, $slots, $minChemistry, $manager);
         return $optimizer->search(Optimizer::bestLineup($optimizer->players, $slots));
     }
 
@@ -67,13 +70,13 @@ final class ChemistryOptimizer
      * Beste formatie met minimaal deze chemistry. Voor snelheid wordt de chemistry-zoektocht
      * alleen gedaan voor de formaties die zonder chemistry het sterkst zijn.
      */
-    public static function bestFormation(array $players, array $formations, int $minChemistry, int $formationsToSearch = 4): array
+    public static function bestFormation(array $players, array $formations, int $minChemistry, ?array $manager = null, int $formationsToSearch = 4): array
     {
         $bases = [];
         $skipped = [];
         foreach ($formations as $name => $slots) {
             try {
-                $optimizer = new self($players, $slots, $minChemistry);
+                $optimizer = new self($players, $slots, $minChemistry, $manager);
                 $bases[$name] = [$optimizer, Optimizer::bestLineup($optimizer->players, $slots)];
             } catch (InvalidArgumentException $e) {
                 $skipped[$name] = $e->getMessage();
@@ -106,7 +109,7 @@ final class ChemistryOptimizer
         }
 
         $pool = $this->pool();
-        $starts = [Chemistry::counts($this->entries($baseLineup))];
+        $starts = [Chemistry::counts($this->entries($baseLineup), $this->manager)];
         foreach ($this->seeds($pool) as $seed) {
             $starts[] = $seed;
         }
@@ -138,7 +141,7 @@ final class ChemistryOptimizer
                     if (self::better($candidate, $best, $this->target)) {
                         $best = $candidate;
                     }
-                    $counts = Chemistry::counts($this->entries($lineup));
+                    $counts = Chemistry::counts($this->entries($lineup), $this->manager);
                     $members = array_flip($lineup);
                 }
             }
@@ -227,7 +230,7 @@ final class ChemistryOptimizer
     /** @param int[] $lineup slot-index => speler-index */
     private function evaluate(array $lineup): array
     {
-        $chem = Chemistry::compute($this->entries($lineup));
+        $chem = Chemistry::compute($this->entries($lineup), $this->manager);
         $score = 0.0;
         foreach ($lineup as $s => $i) {
             $position = $this->slots[$s]['position'];

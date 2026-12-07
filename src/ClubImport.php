@@ -74,6 +74,43 @@ final class ClubImport
     }
 
     /**
+     * Korte samenvatting van een scan voor de melding na het scannen: alleen wat je
+     * moet weten (aantallen, wat je kunt claimen, en wat er misging).
+     */
+    public static function summary(array $scan): string
+    {
+        $counts = $scan['counts'] ?? [];
+        $parts = [count($scan['players']) . ' spelers'];
+        if ($scan['evolutions'] !== null) {
+            $parts[] = count($scan['evolutions']['items']) . ' evolutions';
+        }
+        if ($scan['squads'] !== null) {
+            $parts[] = count($scan['squads']) . ' squads';
+        }
+        if ($scan['objectives'] !== null) {
+            $parts[] = count($scan['objectives']['groups']) . ' objectives';
+        }
+        $last = array_pop($parts);
+        $lines = ['Scan klaar: ' . ($parts ? implode(', ', $parts) . ' en ' : '') . $last . '.'];
+
+        $claimable = (int) ($counts['objectives_claimable'] ?? 0);
+        if ($claimable > 0) {
+            $lines[] = $claimable === 1 ? '1 objective is klaar om te claimen.' : $claimable . ' objectives zijn klaar om te claimen.';
+        }
+        // Na de overgeslagen kaarten staan in 'problems' de onderdelen die niet gelezen konden worden.
+        foreach (array_slice((array) ($scan['problems'] ?? []), (int) ($counts['skipped'] ?? 0)) as $warning) {
+            $lines[] = 'Let op: ' . lcfirst((string) $warning);
+        }
+        if (($scan['complete'] ?? true) === false) {
+            $lines[] = 'Let op: niet alles kon gelezen worden, scan eventueel nog eens.';
+        }
+        $lines[] = 'Controleer hieronder de wijzigingen en klik op importeren.';
+
+        return implode("
+", $lines);
+    }
+
+    /**
      * @param array[] $cards gescande spelers
      * @param array[] $existing spelers uit PlayerRepository::all()
      * @return array{new: array[], changed: array[], unchanged: array[], missing: array[], skipped_loans: int}
