@@ -51,6 +51,24 @@ final class SquadAnalysis
      * @param array<string, array> $playersByEaId spelers uit PlayerRepository::all(), op EA-kaart-ID
      * @return array{starters: array[], total: float, missing: int, best: ?array, best_error: ?string, swaps: array[]}
      */
+    /**
+     * De basisspelers van een squad met hun plek op het veld en hun speler uit de
+     * app (null als die kaart niet geïmporteerd is). Zonder optimizer, dus licht
+     * genoeg voor bv. de home-pagina.
+     *
+     * @return array[] starter + ['player' => ?array, 'x' => float, 'y' => float]
+     */
+    public static function placements(array $squad, array $playersByEaId): array
+    {
+        $placements = [];
+        foreach ($squad['starters'] as $index => $starter) {
+            [$x, $y] = self::PITCH[$starter['ea_position_id'] ?? -1] ?? self::fallbackXY($index);
+            $player = isset($starter['ea_item_id']) ? ($playersByEaId[(string) $starter['ea_item_id']] ?? null) : null;
+            $placements[] = $starter + ['player' => $player, 'x' => $x, 'y' => $y];
+        }
+        return $placements;
+    }
+
     public static function analyze(array $squad, array $playersByEaId): array
     {
         $starters = [];
@@ -58,19 +76,18 @@ final class SquadAnalysis
         $missing = 0;
         $slots = [];
 
-        foreach ($squad['starters'] as $index => $starter) {
-            [$x, $y] = self::PITCH[$starter['ea_position_id'] ?? -1] ?? self::fallbackXY($index);
+        foreach (self::placements($squad, $playersByEaId) as $starter) {
             $code = $starter['position'] ?? null;
-            $player = isset($starter['ea_item_id']) ? ($playersByEaId[(string) $starter['ea_item_id']] ?? null) : null;
+            $player = $starter['player'];
             $score = ($player && $code) ? PositionCompatibility::scoreForSlot($player, $player['positions'], $code) : null;
 
-            if ($starter['ea_item_id'] && !$player) {
+            if (($starter['ea_item_id'] ?? null) && !$player) {
                 $missing++;
             }
             $total += $score ?? 0.0;
-            $starters[] = $starter + ['player' => $player, 'score' => $score, 'x' => $x, 'y' => $y];
+            $starters[] = $starter + ['score' => $score];
             if ($code) {
-                $slots[] = ['position' => $code, 'x' => $x, 'y' => $y];
+                $slots[] = ['position' => $code, 'x' => $starter['x'], 'y' => $starter['y']];
             }
         }
 

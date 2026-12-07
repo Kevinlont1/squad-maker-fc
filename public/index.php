@@ -50,6 +50,28 @@ foreach ($squads as $squad) {
 }
 $activeSquad ??= $squads[0] ?? null;
 
+// Het mini-veld in de hero toont de actieve squad uit EA, met de rating van elke kaart
+// zoals hij in je club staat (zonder eigen geplande evo's).
+$heroSlots = [];
+if ($activeSquad) {
+    $playersByEaId = [];
+    foreach ($players as $player) {
+        if (!empty($player['ea_item_id'])) {
+            $playersByEaId[(string) $player['ea_item_id']] = $player;
+        }
+    }
+    foreach (SquadAnalysis::placements($activeSquad, $playersByEaId) as $starter) {
+        $player = $starter['player'];
+        $heroSlots[] = [
+            'x' => $starter['x'],
+            'y' => $starter['y'],
+            'position' => (string) ($starter['position'] ?? '?'),
+            'rating' => $player ? (int) $player['base']['overall_rating'] : null,
+            'name' => $player ? $player['name'] : 'kaart niet in de app',
+        ];
+    }
+}
+
 // Laatste scan: de meest recente van alle onderdelen.
 $scanTimes = array_filter([
     EaEvolutionRepository::lastScannedAt(),
@@ -92,23 +114,41 @@ require __DIR__ . '/partials/header.php';
         </p>
     </div>
 
-    <div class="hero-pitch" aria-hidden="true">
-        <div class="mini-pitch">
-            <?php
-            // Decoratieve 4-3-3, gevuld met je beste spelers als die er zijn.
-            $demoSlots = [
-                ['ST', 50, 14], ['LW', 20, 22], ['RW', 80, 22],
-                ['CM', 30, 44], ['CM', 50, 50], ['CM', 70, 44],
-                ['LB', 16, 70], ['CB', 38, 76], ['CB', 62, 76], ['RB', 84, 70],
-                ['GK', 50, 92],
-            ];
-            ?>
-            <?php foreach ($demoSlots as $i => [$pos, $x, $y]): ?>
-                <span class="mini-slot" style="left: <?= $x ?>%; top: <?= $y ?>%; animation-delay: <?= $i * 60 ?>ms">
-                    <b><?= isset($topEleven[$i]) ? (int) $topEleven[$i]['overall_rating'] : $pos ?></b>
-                </span>
-            <?php endforeach; ?>
-        </div>
+    <div class="hero-pitch">
+        <?php if ($heroSlots): ?>
+            <a class="mini-pitch" href="<?= url('/squads.php') ?>?squad=<?= (int) $activeSquad['squad_id'] ?>"
+               aria-label="Actieve squad <?= h($activeSquad['name']) ?> bekijken">
+                <?php foreach ($heroSlots as $i => $slot): ?>
+                    <span class="mini-slot<?= $slot['rating'] === null ? ' is-empty' : '' ?>"
+                          style="left: <?= (float) $slot['x'] ?>%; top: <?= (float) $slot['y'] ?>%; animation-delay: <?= $i * 60 ?>ms"
+                          title="<?= h($slot['position'] . ' · ' . $slot['name']) ?>">
+                        <b><?= $slot['rating'] ?? h($slot['position']) ?></b>
+                        <small><?= h($slot['position']) ?></small>
+                    </span>
+                <?php endforeach; ?>
+            </a>
+            <p class="mini-pitch-caption">
+                <strong><?= h($activeSquad['name']) ?></strong>
+                <span><?= h((string) $activeSquad['formation']) ?> &middot; <?= (int) $activeSquad['rating'] ?> OVR &middot; <?= (int) $activeSquad['chemistry'] ?> chem</span>
+            </p>
+        <?php else: ?>
+            <div class="mini-pitch" aria-hidden="true">
+                <?php
+                // Nog geen squad uit EA: decoratieve 4-3-3, gevuld met je beste spelers als die er zijn.
+                $demoSlots = [
+                    ['ST', 50, 14], ['LW', 20, 22], ['RW', 80, 22],
+                    ['CM', 30, 44], ['CM', 50, 50], ['CM', 70, 44],
+                    ['LB', 16, 70], ['CB', 38, 76], ['CB', 62, 76], ['RB', 84, 70],
+                    ['GK', 50, 92],
+                ];
+                ?>
+                <?php foreach ($demoSlots as $i => [$pos, $x, $y]): ?>
+                    <span class="mini-slot" style="left: <?= $x ?>%; top: <?= $y ?>%; animation-delay: <?= $i * 60 ?>ms">
+                        <b><?= isset($topEleven[$i]) ? (int) $topEleven[$i]['overall_rating'] : $pos ?></b>
+                    </span>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
     </div>
 </section>
 

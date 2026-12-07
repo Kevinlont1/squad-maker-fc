@@ -18,6 +18,8 @@ require_once __DIR__ . '/../src/EaDataRepository.php';
 require_once __DIR__ . '/../src/SquadAnalysis.php';
 require_once __DIR__ . '/../src/ScannerRunner.php';
 require_once __DIR__ . '/../src/CardStyle.php';
+require_once __DIR__ . '/../src/Chemistry.php';
+require_once __DIR__ . '/../src/ChemistryOptimizer.php';
 
 // Database altijd up-to-date houden (voert alleen nog niet uitgevoerde migraties uit).
 Migrator::run();

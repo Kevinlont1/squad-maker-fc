@@ -15,13 +15,19 @@ final class Optimizer
     /** Kunstmatig hoge kost voor een speler op een positie die niet realistisch is. */
     private const DISALLOWED_COST = 10_000_000;
 
+    /** Nog veel hogere kost: een vastgezette speler op een andere positie dan waar hij vaststaat. */
+    private const FORBIDDEN_COST = 1_000_000_000;
+
     /**
      * @param array[] $players elke speler als array met o.a. 'name', de 6 stats, 'gk_rating', 'overall_rating',
      *                         'positions' (lijst met codes), optioneel 'always_starter' (moet in de basis staan)
+     *                         en 'locked_position' (positiecode waar die vaste speler moet staan)
      * @param array[] $slots lijst van ['position' => code, 'x' => .., 'y' => ..]
+     * @param ?callable $bonus optioneel fn(array $player, string $position): float, extra score bovenop de
+     *                        positiescore (gebruikt om chemistry mee te wegen; telt niet mee in de uitkomst)
      * @throws InvalidArgumentException als er te weinig spelers zijn, of te veel "altijd in de basis"-spelers
      */
-    public static function bestLineup(array $players, array $slots): array
+    public static function bestLineup(array $players, array $slots, ?callable $bonus = null): array
     {
         $n = count($slots);
         $players = array_values($players);
@@ -35,7 +41,7 @@ final class Optimizer
 
         if (count($locked) > $n) {
             throw new InvalidArgumentException(sprintf(
-                'Je hebt %d spelers als "altijd in de basis" gemarkeerd, maar deze formatie heeft maar %d plekken.',
+                'Je hebt %d spelers vastgezet, maar deze formatie heeft maar %d plekken. Maak er een paar los.',
                 count($locked),
                 $n
             ));
@@ -47,11 +53,31 @@ final class Optimizer
         $slotScore = array_fill(0, $n, null);
 
         if ($locked) {
+            // Spelers met een vaste positie ('locked_position') mogen alleen op een slot met die positie.
+            $slotCounts = array_count_values(array_column($slots, 'position'));
+            $pinned = [];
+            foreach ($locked as $player) {
+                if (!empty($player['locked_position'])) {
+                    $pinned[$player['locked_position']][] = $player['name'];
+                }
+            }
+            foreach ($pinned as $position => $names) {
+                $available = $slotCounts[$position] ?? 0;
+                if (count($names) > $available) {
+                    throw new InvalidArgumentException($available === 0
+                        ? sprintf('Deze formatie heeft geen %s, terwijl %s daar vaststaat.', $position, implode(' en ', $names))
+                        : sprintf('%s staan vast op %s, maar deze formatie heeft maar %d %s-plek(ken).', implode(', ', $names), $position, $available, $position));
+                }
+            }
+
             $lockedCost = [];
             for ($i = 1; $i <= count($locked); $i++) {
                 $player = $locked[$i - 1];
                 for ($j = 1; $j <= $n; $j++) {
-                    $lockedCost[$i][$j] = self::costFor($player, $slots[$j - 1]['position']);
+                    $slotPosition = $slots[$j - 1]['position'];
+                    $lockedCost[$i][$j] = !empty($player['locked_position']) && $player['locked_position'] !== $slotPosition
+                        ? self::FORBIDDEN_COST
+                        : self::costFor($player, $slotPosition, $bonus);
                 }
             }
             $assignedRowForColumn = self::hungarian($lockedCost, count($locked), $n);
@@ -83,7 +109,7 @@ final class Optimizer
             for ($i = 1; $i <= $remainingCount; $i++) {
                 $slotPosition = $slots[$remainingSlotIndexes[$i - 1]]['position'];
                 for ($j = 1; $j <= count($unlocked); $j++) {
-                    $cost[$i][$j] = self::costFor($unlocked[$j - 1], $slotPosition);
+                    $cost[$i][$j] = self::costFor($unlocked[$j - 1], $slotPosition, $bonus);
                 }
             }
             $assignedRowForColumn = self::hungarian($cost, $remainingCount, count($unlocked));
@@ -147,10 +173,16 @@ final class Optimizer
     }
 
     /** Kost (voor het Hongaars algoritme) van een speler op een positie-slot; hoe hoger de score, hoe lager de kost. */
-    private static function costFor(array $player, string $slotPosition): int
+    private static function costFor(array $player, string $slotPosition, ?callable $bonus = null): int
     {
         $score = PositionCompatibility::scoreForSlot($player, $player['positions'], $slotPosition);
-        return $score === null ? self::DISALLOWED_COST : (int) round((100 - $score) * 100);
+        if ($score === null) {
+            return self::DISALLOWED_COST;
+        }
+        if ($bonus !== null) {
+            $score += $bonus($player, $slotPosition);
+        }
+        return (int) round((100 - $score) * 100);
     }
 
     /**

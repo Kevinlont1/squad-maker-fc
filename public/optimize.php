@@ -6,7 +6,66 @@ $formations = Formations::all();
 
 $formationParam = $_GET['formation'] ?? 'auto';
 $defendersParam = $_GET['defenders'] ?? '';
+// Minimale chemistry waar de opstelling aan moet voldoen (0 = niet meewegen).
+$chemOptions = [0 => 'Niet meewegen', 20 => 'Minimaal 20', 25 => 'Minimaal 25', 28 => 'Minimaal 28', 30 => 'Minimaal 30', 33 => 'Maximaal (33)'];
+$chemTarget = (int) ($_GET['chem'] ?? 30);
+if (!isset($chemOptions[$chemTarget])) {
+    $chemTarget = 30;
+}
 $wantAi = isset($_GET['ai']);
+
+// Spelers vastzetten (moeten in de basis) of uitsluiten (doen niet mee).
+// Zolang je zelf niets kiest, staan je "altijd in de basis"-spelers (★) vast.
+$playersById = [];
+foreach ($players as $player) {
+    $playersById[(int) $player['id']] = $player;
+}
+$picked = isset($_GET['picked']);
+$idList = static fn($value): array => array_values(array_unique(array_filter(
+    array_map('intval', (array) $value),
+    static fn(int $id) => isset($playersById[$id])
+)));
+$mustIds = $picked
+    ? $idList($_GET['in'] ?? [])
+    : array_map('intval', array_column(array_filter($players, static fn($p) => !empty($p['always_starter'])), 'id'));
+$outIds = array_values(array_diff($idList($_GET['out'] ?? []), $mustIds));
+
+// Posities die in minstens één formatie voorkomen (in de volgorde van de labels).
+$formationPositions = array_values(array_intersect(
+    array_keys(PositionCompatibility::LABELS),
+    array_unique(array_merge(...array_map(static fn($slots) => array_column($slots, 'position'), array_values($formations))))
+));
+// Vaste spelers kunnen ook op een specifieke positie vastgezet worden: pos[id]=CODE.
+$pinned = [];
+foreach ((array) ($_GET['pos'] ?? []) as $id => $code) {
+    if (in_array((int) $id, $mustIds, true) && in_array($code, $formationPositions, true)) {
+        $pinned[(int) $id] = $code;
+    }
+}
+
+$pool = [];
+foreach ($players as $player) {
+    $id = (int) $player['id'];
+    if (in_array($id, $outIds, true)) {
+        continue;
+    }
+    $player['always_starter'] = in_array($id, $mustIds, true) ? 1 : 0;
+    $player['locked_position'] = $pinned[$id] ?? null;
+    $pool[] = $player;
+}
+
+/** Link naar deze pagina met dezelfde instellingen, maar andere vaste/uitgesloten spelers (en vaste posities). */
+$linkWith = static function (array $in, array $out, ?array $pos = null) use ($formationParam, $defendersParam, $chemTarget, $wantAi, $pinned): string {
+    $in = array_values(array_unique($in));
+    $query = ['formation' => $formationParam, 'defenders' => $defendersParam, 'chem' => $chemTarget, 'picked' => 1,
+        'in' => $in, 'out' => array_values(array_unique($out)),
+        'pos' => array_intersect_key($pos ?? $pinned, array_flip($in))];
+    if ($wantAi) {
+        $query['ai'] = 1;
+    }
+    return url('/optimize.php') . '?' . http_build_query($query) . '#resultaat';
+};
+$without = static fn(array $ids, int $id): array => array_values(array_diff($ids, [$id]));
 
 $result = null;
 $error = null;
@@ -20,13 +79,37 @@ if ($players) {
             if ($defendersParam !== '') {
                 $candidateFormations = Formations::filterByDefenderCount($formations, (int) $defendersParam);
             }
-            $result = Optimizer::bestFormation($players, $candidateFormations);
+            $result = $chemTarget > 0
+                ? ChemistryOptimizer::bestFormation($pool, $candidateFormations, $chemTarget)
+                : Optimizer::bestFormation($pool, $candidateFormations);
         } else {
-            $result = Optimizer::bestLineup($players, $formations[$formationParam]);
+            $result = $chemTarget > 0
+                ? ChemistryOptimizer::bestLineup($pool, $formations[$formationParam], $chemTarget)
+                : Optimizer::bestLineup($pool, $formations[$formationParam]);
             $result['formation'] = $formationParam;
         }
     } catch (InvalidArgumentException $e) {
         $error = $e->getMessage();
+    }
+
+    // Chemistry en EA-rating van de berekende opstelling. Voor de rating telt EA ook de
+    // 7 wissels mee; daarvoor nemen we de 7 sterkste spelers van de bank.
+    $teamStats = null;
+    if ($result) {
+        $chemistry = Chemistry::forLineup($result['assignments']);
+        $starters = array_values(array_filter(array_column($result['assignments'], 'player')));
+        $subs = $result['bench'];
+        usort($subs, static fn($a, $b) => (int) $b['overall_rating'] <=> (int) $a['overall_rating']);
+        $subs = array_slice($subs, 0, 7);
+        $teamStats = [
+            'chemistry' => $chemistry['total'],
+            'chem_per_slot' => $chemistry['per_slot'],
+            'off_position' => count(array_filter($chemistry['per_slot'], static fn($c) => $c === 0)),
+            'rating' => Chemistry::teamRating(array_map(static fn($p) => (int) $p['overall_rating'], [...$starters, ...$subs])),
+            'rating_xi' => Chemistry::teamRating(array_map(static fn($p) => (int) $p['overall_rating'], $starters)),
+            'subs' => $subs,
+            'with_evos' => (bool) array_filter([...$starters, ...$subs], static fn($p) => !empty($p['evolutions'])),
+        ];
     }
 
     if ($wantAi && $result) {
@@ -42,11 +125,15 @@ if ($players) {
     }
 }
 
+$pickerPlayers = $players;
+usort($pickerPlayers, static fn($a, $b) => [(int) $b['overall_rating'], $a['name']] <=> [(int) $a['overall_rating'], $b['name']]);
+
 $pageTitle = 'Opstelling berekenen';
 require __DIR__ . '/partials/header.php';
 ?>
 
-<form method="get" action="<?= url('/optimize.php') ?>" class="optimize-form">
+<form method="get" action="<?= url('/optimize.php') ?>#resultaat" class="optimize-form">
+    <input type="hidden" name="picked" value="1">
     <label class="field">
         Formatie
         <select name="formation">
@@ -65,23 +152,114 @@ require __DIR__ . '/partials/header.php';
             <?php endforeach; ?>
         </select>
     </label>
+    <label class="field">
+        Chemistry
+        <select name="chem">
+            <?php foreach ($chemOptions as $value => $label): ?>
+                <option value="<?= $value ?>" <?= $chemTarget === $value ? 'selected' : '' ?>><?= h($label) ?></option>
+            <?php endforeach; ?>
+        </select>
+    </label>
     <label class="field-checkbox">
         <input type="checkbox" name="ai" value="1" <?= $wantAi ? 'checked' : '' ?>>
         Vraag ook AI-toelichting
     </label>
     <button type="submit" class="btn btn-primary">Bereken</button>
+
+    <?php if ($players): ?>
+        <div class="picker" id="picker">
+            <div class="picker-head">
+                <div>
+                    <h3>Spelers kiezen</h3>
+                    <p class="hint">Zet spelers <strong>vast</strong> die in de basis moeten, of zet ze <strong>uit</strong> als ze niet mee mogen doen.
+                        De rest vult de app zo sterk mogelijk aan. <?= $picked ? '' : 'Je ★-spelers staan standaard vast.' ?></p>
+                </div>
+                <div class="picker-counts">
+                    <span class="picker-count is-in"><b id="picker-in-count"><?= count($mustIds) ?></b>/11 vast</span>
+                    <span class="picker-count is-out"><b id="picker-out-count"><?= count($outIds) ?></b> uit</span>
+                </div>
+            </div>
+            <div class="picker-chips" id="picker-chips" aria-live="polite"></div>
+            <div class="picker-tools">
+                <input type="search" id="picker-search" placeholder="Zoek speler op naam, club of positie" aria-label="Speler zoeken">
+                <button type="button" class="btn btn-small" id="picker-reset">Alles vrijgeven</button>
+            </div>
+            <ul class="picker-list" id="picker-list">
+                <?php foreach ($pickerPlayers as $player): ?>
+                    <?php $id = (int) $player['id']; $state = in_array($id, $mustIds, true) ? 'in' : (in_array($id, $outIds, true) ? 'out' : ''); ?>
+                    <li class="picker-row<?= $state ? ' is-' . $state : '' ?>"
+                        data-id="<?= $id ?>" data-name="<?= h($player['name']) ?>"
+                        data-search="<?= h(mb_strtolower(implode(' ', [$player['name'], $player['club'], implode(' ', $player['positions'])]))) ?>">
+                        <span class="picker-rating"><?= (int) $player['overall_rating'] ?></span>
+                        <span class="picker-name"><?= h($player['name']) ?>
+                            <small><?= h(implode(', ', $player['positions'])) ?><?= !empty($player['club']) ? ' · ' . h($player['club']) : '' ?></small>
+                        </span>
+                        <?php
+                        $ownPositions = array_values(array_intersect($formationPositions, $player['positions']));
+                        $otherPositions = array_values(array_diff($formationPositions, $ownPositions));
+                        $pin = $pinned[$id] ?? '';
+                        ?>
+                        <select class="picker-pos" name="pos[<?= $id ?>]" aria-label="Positie voor <?= h($player['name']) ?>" title="Op welke positie moet deze speler staan?">
+                            <option value="">Elke pos.</option>
+                            <optgroup label="Eigen posities">
+                                <?php foreach ($ownPositions as $code): ?>
+                                    <option value="<?= h($code) ?>" <?= $pin === $code ? 'selected' : '' ?>><?= h($code) ?></option>
+                                <?php endforeach; ?>
+                            </optgroup>
+                            <optgroup label="Andere posities">
+                                <?php foreach ($otherPositions as $code): ?>
+                                    <option value="<?= h($code) ?>" <?= $pin === $code ? 'selected' : '' ?>><?= h($code) ?></option>
+                                <?php endforeach; ?>
+                            </optgroup>
+                        </select>
+                        <label class="picker-toggle is-in" title="Moet in de basis">
+                            <input type="checkbox" name="in[]" value="<?= $id ?>" <?= $state === 'in' ? 'checked' : '' ?>> Vast
+                        </label>
+                        <label class="picker-toggle is-out" title="Doet niet mee">
+                            <input type="checkbox" name="out[]" value="<?= $id ?>" <?= $state === 'out' ? 'checked' : '' ?>> Uit
+                        </label>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
 </form>
 
 <?php if (!$players): ?>
     <p class="empty-state">Je hebt nog geen spelers. <a href="<?= url('/player_form.php') ?>">Voeg eerst spelers toe</a> voordat je een opstelling kunt berekenen.</p>
 <?php elseif ($error): ?>
-    <p class="error"><?= h($error) ?></p>
+    <p class="error" id="resultaat"><?= h($error) ?></p>
 <?php elseif ($result): ?>
 
-    <div class="result-summary">
+    <div class="result-summary" id="resultaat">
         <h2>Formatie: <?= h($result['formation']) ?></h2>
-        <p>Totaalscore: <strong><?= number_format($result['total_score'], 1) ?></strong>
-            &middot; gemiddeld <strong><?= number_format($result['average_score'], 1) ?></strong> per positie</p>
+        <div class="team-stats">
+            <div class="team-stat is-rating" title="EA-rating van je 11 basisspelers plus de 7 sterkste spelers op de bank als wissels (zo rekent EA). Alleen de basis: <?= (int) $teamStats['rating_xi'] ?>.">
+                <span>Rating</span><b><?= (int) $teamStats['rating'] ?></b>
+                <small><?= $teamStats['with_evos'] ? 'incl. geplande evo\'s' : 'met 7 beste wissels' ?></small>
+            </div>
+            <?php $chemClass = $teamStats['chemistry'] >= 30 ? 'is-good' : ($teamStats['chemistry'] >= 20 ? 'is-ok' : 'is-low'); ?>
+            <div class="team-stat is-chem <?= $chemClass ?>" title="Chemistry volgens de EA-regels (club, competitie, land, Icons/Heroes). Je manager telt niet mee, dus in EA kan het iets hoger zijn.">
+                <span>Chemistry</span><b><?= (int) $teamStats['chemistry'] ?><em>/33</em></b>
+                <small><?php if ($chemTarget > 0): ?>doel <?= $chemTarget ?><?= $teamStats['chemistry'] >= $chemTarget ? ' &#10003;' : ' niet gehaald' ?><?php else: ?><?= $teamStats['off_position'] ? $teamStats['off_position'] . ' buiten positie' : 'niet meegewogen' ?><?php endif; ?></small>
+            </div>
+            <div class="team-stat" title="Positiescore van de app: hoe goed de stats van elke speler bij de positie passen.">
+                <span>Positiescore</span><b><?= number_format($result['average_score'], 1) ?></b>
+                <small>totaal <?= number_format($result['total_score'], 1) ?></small>
+            </div>
+        </div>
+        <?php if ($chemTarget > 0 && $teamStats['chemistry'] < $chemTarget): ?>
+            <p class="warning-text">Chemistry <?= $chemTarget ?> is met deze spelers<?= $mustIds || $outIds ? ', vastgezette en uitgesloten spelers' : '' ?> niet gevonden;
+                dit is de opstelling met de hoogste chemistry (<?= (int) $teamStats['chemistry'] ?>). Kies een lager doel of maak spelers los.</p>
+        <?php endif; ?>
+        <?php if ($mustIds || $outIds): ?>
+            <p><?= implode(' &middot; ', array_filter([
+                $mustIds ? count($mustIds) . ' vastgezet' : '',
+                $outIds ? count($outIds) . ' uitgesloten' : '',
+            ])) ?></p>
+        <?php endif; ?>
+        <p class="hint">Tip: op het veld zet <b>&#128274;</b> een speler vast in de basis of maakt die weer los, <b>&#128204;</b> zet een speler vast op precies die positie
+            en <b>&times;</b> haalt een speler eruit. Met <b>+ basis</b> bij de bank zet je iemand erin.</p>
     </div>
 
     <?php if (!empty($result['warnings'])): ?>
@@ -94,7 +272,8 @@ require __DIR__ . '/partials/header.php';
 
     <div class="pitch">
         <?php foreach ($result['assignments'] as $slot): ?>
-            <div class="pitch-slot" style="left: <?= (float) $slot['x'] ?>%; top: <?= (float) $slot['y'] ?>%;">
+            <?php $slotId = $slot['player'] ? (int) $slot['player']['id'] : 0; $isLocked = $slotId && in_array($slotId, $mustIds, true); $isPinned = $isLocked && isset($pinned[$slotId]); ?>
+            <div class="pitch-slot<?= $isLocked ? ' is-locked' : '' ?><?= $isPinned ? ' is-pinned' : '' ?>" style="left: <?= (float) $slot['x'] ?>%; top: <?= (float) $slot['y'] ?>%;">
                 <div class="pitch-slot-position"><?= h($slot['position']) ?></div>
                 <?php if ($slot['player']): ?>
                     <div class="pitch-slot-name"><?= h($slot['player']['name']) ?></div>
@@ -102,15 +281,44 @@ require __DIR__ . '/partials/header.php';
                         <div class="pitch-slot-evo" title="<?= h(implode(', ', array_column($slot['player']['evolutions'], 'name'))) ?>">evo &times;<?= count($slot['player']['evolutions']) ?></div>
                     <?php endif; ?>
                     <div class="pitch-slot-score"><?= number_format($slot['score'], 1) ?></div>
+                    <?php $chem = $teamStats['chem_per_slot'][$slot['slot_index']] ?? null; ?>
+                    <?php if ($chem !== null): ?>
+                        <div class="chem-dots<?= $chem === 0 ? ' is-zero' : '' ?>" title="Chemistry <?= $chem ?>/3<?= $chem === 0 && !in_array($slot['position'], $slot['player']['positions'], true) ? ' (buiten positie)' : '' ?>"><?= str_repeat('&#9679;', $chem) . str_repeat('&#9675;', 3 - $chem) ?></div>
+                    <?php endif; ?>
                     <?php if ($slot['role']): ?>
                         <div class="pitch-slot-role"><?= h($slot['role']) ?></div>
                     <?php endif; ?>
+                    <div class="pitch-slot-actions">
+                        <?php $slotName = h($slot['player']['name']); $slotPos = h($slot['position']); ?>
+                        <?php if ($isLocked): ?>
+                            <a class="is-active" href="<?= h($linkWith($without($mustIds, $slotId), $outIds)) ?>" title="Losmaken: de app mag deze speler weer wisselen" aria-label="<?= $slotName ?> losmaken">&#128274;</a>
+                        <?php else: ?>
+                            <a href="<?= h($linkWith([...$mustIds, $slotId], $outIds)) ?>" title="Vastzetten in de basis (positie mag de app kiezen)" aria-label="<?= $slotName ?> vastzetten">&#128274;</a>
+                        <?php endif; ?>
+                        <?php if ($isPinned): ?>
+                            <a class="is-active" href="<?= h($linkWith($mustIds, $outIds, array_diff_key($pinned, [$slotId => true]))) ?>" title="Niet meer vast op <?= $slotPos ?> (blijft wel in de basis)" aria-label="<?= $slotName ?> niet meer vast op <?= $slotPos ?>">&#128204;</a>
+                        <?php else: ?>
+                            <a href="<?= h($linkWith([...$mustIds, $slotId], $outIds, [$slotId => $slot['position']] + $pinned)) ?>" title="Vastzetten op <?= $slotPos ?>" aria-label="<?= $slotName ?> vastzetten op <?= $slotPos ?>">&#128204;</a>
+                        <?php endif; ?>
+                        <a href="<?= h($linkWith($without($mustIds, $slotId), [...$outIds, $slotId])) ?>" title="Uit de opstelling halen" aria-label="<?= h($slot['player']['name']) ?> uitsluiten">&times;</a>
+                    </div>
                 <?php else: ?>
                     <div class="pitch-slot-name pitch-slot-empty">leeg</div>
                 <?php endif; ?>
             </div>
         <?php endforeach; ?>
     </div>
+
+    <?php if ($outIds): ?>
+        <div class="excluded-list">
+            <span class="hint">Uitgesloten:</span>
+            <?php foreach ($outIds as $id): ?>
+                <a class="picker-chip is-out" href="<?= h($linkWith($mustIds, $without($outIds, $id))) ?>" title="Weer meedoen">
+                    <?= h($playersById[$id]['name']) ?> <span aria-hidden="true">&#8634;</span>
+                </a>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
 
     <h2>Rollen instellen</h2>
     <p class="hint">Dit is een suggestie op basis van de stats van elke speler — zodra het team bekend is,
@@ -128,6 +336,7 @@ require __DIR__ . '/partials/header.php';
                     <tr>
                         <td><span class="badge badge-primary"><?= h($slot['position']) ?></span></td>
                         <td class="player-name"><?= h($slot['player']['name']) ?>
+                            <?php if (in_array((int) $slot['player']['id'], $mustIds, true)): ?><span class="badge badge-starter"><?= isset($pinned[(int) $slot['player']['id']]) ? '&#128204; vast op ' . h($pinned[(int) $slot['player']['id']]) : '&#128274; vast' ?></span><?php endif; ?>
                             <?php $player = $slot['player']; require __DIR__ . '/partials/evo_badges.php'; ?>
                         </td>
                         <td>
@@ -166,7 +375,7 @@ require __DIR__ . '/partials/header.php';
                 <thead>
                     <tr>
                         <th>Naam</th><th>OVR</th><th>Posities</th>
-                        <th>PAC</th><th>SHO</th><th>PAS</th><th>DRI</th><th>DEF</th><th>PHY</th>
+                        <th>PAC</th><th>SHO</th><th>PAS</th><th>DRI</th><th>DEF</th><th>PHY</th><th></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -180,6 +389,9 @@ require __DIR__ . '/partials/header.php';
                         <?php foreach (['pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical'] as $stat): ?>
                             <?php require __DIR__ . '/partials/stat_cell.php'; ?>
                         <?php endforeach; ?>
+                        <td class="actions">
+                            <a class="btn btn-small" href="<?= h($linkWith([...$mustIds, (int) $player['id']], $outIds)) ?>" title="Vastzetten in de basis">+ basis</a>
+                        </td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
@@ -198,6 +410,91 @@ require __DIR__ . '/partials/header.php';
         </details>
     <?php endif; ?>
 
+<?php endif; ?>
+
+<?php if ($players): ?>
+<script>
+(function () {
+    const list = document.getElementById('picker-list');
+    const rows = [...list.querySelectorAll('.picker-row')];
+    const chips = document.getElementById('picker-chips');
+    const search = document.getElementById('picker-search');
+    const inCount = document.getElementById('picker-in-count');
+    const outCount = document.getElementById('picker-out-count');
+
+    function render() {
+        let nIn = 0, nOut = 0;
+        chips.replaceChildren();
+        rows.forEach((row) => {
+            const isIn = row.querySelector('input[name="in[]"]').checked;
+            const isOut = row.querySelector('input[name="out[]"]').checked;
+            row.classList.toggle('is-in', isIn);
+            row.classList.toggle('is-out', isOut);
+            if (!isIn && !isOut) return;
+            isIn ? nIn++ : nOut++;
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'picker-chip ' + (isIn ? 'is-in' : 'is-out');
+            const pos = isIn ? row.querySelector('.picker-pos').value : '';
+            chip.textContent = (isIn ? (pos ? '\u{1F4CC} ' : '\u{1F512} ') : '× ') + row.dataset.name + (pos ? ' · ' + pos : '');
+            chip.title = 'Weghalen';
+            chip.addEventListener('click', () => {
+                row.querySelectorAll('input').forEach((input) => { input.checked = false; });
+                row.querySelector('.picker-pos').value = '';
+                render();
+            });
+            chips.append(chip);
+        });
+        inCount.textContent = nIn;
+        inCount.parentElement.classList.toggle('is-over', nIn > 11);
+        outCount.textContent = nOut;
+    }
+
+    list.addEventListener('change', (event) => {
+        const input = event.target;
+        if (input.matches('.picker-pos')) {
+            // Een positie kiezen zet de speler meteen vast.
+            if (input.value) {
+                const row = input.closest('.picker-row');
+                row.querySelector('input[name="in[]"]').checked = true;
+                row.querySelector('input[name="out[]"]').checked = false;
+            }
+        } else if (input.checked) {
+            // Vast en uit sluiten elkaar uit.
+            input.closest('.picker-row').querySelectorAll('input').forEach((other) => {
+                if (other !== input) other.checked = false;
+            });
+        }
+        render();
+    });
+
+    search.addEventListener('input', () => {
+        const q = search.value.trim().toLowerCase();
+        rows.forEach((row) => { row.hidden = q !== '' && !row.dataset.search.includes(q); });
+    });
+    search.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
+
+    document.getElementById('picker-reset').addEventListener('click', () => {
+        list.querySelectorAll('input').forEach((input) => { input.checked = false; });
+        list.querySelectorAll('.picker-pos').forEach((select) => { select.value = ''; });
+        render();
+    });
+
+    // Alleen posities van vaste spelers meesturen, anders wordt de URL onnodig lang.
+    list.closest('form').addEventListener('submit', () => {
+        rows.forEach((row) => {
+            const select = row.querySelector('.picker-pos');
+            select.disabled = !row.classList.contains('is-in') || select.value === '';
+        });
+    });
+    // Na "terug" in de browser de selects weer bruikbaar maken.
+    window.addEventListener('pageshow', () => {
+        list.querySelectorAll('.picker-pos').forEach((select) => { select.disabled = false; });
+    });
+
+    render();
+})();
+</script>
 <?php endif; ?>
 
 <?php require __DIR__ . '/partials/footer.php'; ?>
