@@ -23,6 +23,60 @@ usort($evolved, static fn($a, $b) => $b['base']['overall_rating'] <=> $a['base']
 
 const TOP_CANDIDATES = 10;
 
+// Speler opzoeken: welke beschikbare evolutions kan deze speler doen?
+function evo_search_norm(string $value): string
+{
+    $value = mb_strtolower(trim($value));
+    if (class_exists('Normalizer')) {
+        $value = preg_replace('/\p{Mn}/u', '', (string) Normalizer::normalize($value, Normalizer::FORM_D));
+    }
+    return (string) $value;
+}
+
+$slotsByItem = [];
+foreach ($eligibleBySlot as $slotId => $itemIds) {
+    foreach ($itemIds as $itemId) {
+        $slotsByItem[$itemId][$slotId] = true;
+    }
+}
+$liveByItem = [];
+foreach ($live as $evo) {
+    if (!empty($evo['player_ea_item_id'])) {
+        $liveByItem[(string) $evo['player_ea_item_id']][] = $evo;
+    }
+}
+
+$playerSearch = trim((string) ($_GET['speler'] ?? ''));
+$searchResults = [];
+$searchTotal = 0;
+if ($playerSearch !== '') {
+    $needle = evo_search_norm($playerSearch);
+    $matches = array_values(array_filter(
+        $playersByEaId,
+        static fn($p) => str_contains(evo_search_norm((string) $p['name']), $needle)
+    ));
+    // Exacte naam eerst, daarna hoogste OVR.
+    usort($matches, static fn($a, $b) => [evo_search_norm((string) $b['name']) === $needle, (int) $b['base']['overall_rating']]
+        <=> [evo_search_norm((string) $a['name']) === $needle, (int) $a['base']['overall_rating']]);
+    $searchTotal = count($matches);
+
+    foreach (array_slice($matches, 0, 10) as $player) {
+        $eaId = (string) $player['ea_item_id'];
+        $current = (int) $player['base']['overall_rating'];
+        $options = [];
+        foreach ($available as $evo) {
+            if (isset($slotsByItem[$eaId][(int) $evo['slot_id']])) {
+                $expected = EaEvolutionRepository::expectedOvr($current, $evo);
+                $options[] = ['evo' => $evo, 'expected' => $expected, 'gain' => $expected - $current];
+            }
+        }
+        usort($options, static fn($a, $b) => [$b['gain'], $b['expected']] <=> [$a['gain'], $a['expected']]);
+        $searchResults[] = ['player' => $player, 'options' => $options, 'live' => $liveByItem[$eaId] ?? []];
+    }
+}
+$searchNames = array_values(array_unique(array_map(static fn($p) => (string) $p['name'], $playersByEaId)));
+sort($searchNames, SORT_NATURAL | SORT_FLAG_CASE);
+
 $pageTitle = 'Evolutions';
 require __DIR__ . '/partials/header.php';
 ?>
@@ -43,6 +97,67 @@ require __DIR__ . '/partials/header.php';
         <a class="plan-stat" href="#plannen"><strong><?= count($planned) ?></strong><span>zelf gepland</span></a>
     </div>
     <p class="hint">Uit je laatste club-import (<?= h(time_ago($eaScannedAt)) ?>). <a href="<?= url('/club.php') ?>">Opnieuw scannen</a> voor de actuele stand.</p>
+
+    <h2 id="speler-zoeken">Speler opzoeken</h2>
+    <form method="get" action="<?= url('/evolutions.php') ?>#speler-zoeken" class="filter-bar">
+        <input type="search" name="speler" list="evo-player-names" value="<?= h($playerSearch) ?>" placeholder="Zoek een speler uit je club, bv. Mbappé" aria-label="Speler opzoeken" autocomplete="off">
+        <datalist id="evo-player-names">
+            <?php foreach ($searchNames as $name): ?><option value="<?= h($name) ?>"><?php endforeach; ?>
+        </datalist>
+        <button type="submit" class="btn btn-small">Zoek</button>
+        <?php if ($playerSearch !== ''): ?><a class="btn btn-small" href="<?= url('/evolutions.php') ?>#speler-zoeken">Wissen</a><?php endif; ?>
+    </form>
+
+    <?php if ($playerSearch !== ''): ?>
+        <?php if (!$searchResults): ?>
+            <p class="empty-state">Geen speler in je club gevonden met &ldquo;<?= h($playerSearch) ?>&rdquo;.</p>
+        <?php else: ?>
+            <?php if ($searchTotal > count($searchResults)): ?>
+                <p class="hint"><?= $searchTotal ?> spelers gevonden, de eerste <?= count($searchResults) ?> staan hieronder. Typ een langere naam om te verfijnen.</p>
+            <?php endif; ?>
+            <?php foreach ($searchResults as $result): ?>
+                <?php $player = $result['player']; $eaId = (string) $player['ea_item_id']; ?>
+                <section class="evo-search-result">
+                    <div class="evo-live-player">
+                        <a href="<?= url('/player_form.php') ?>?id=<?= (int) $player['id'] ?>"><?= h($player['name']) ?></a>
+                        <span class="rating"><?= (int) $player['base']['overall_rating'] ?></span>
+                        <span class="dim"><?= h(implode('/', $player['base_positions'])) ?> &middot; <?= h($player['club']) ?></span>
+                        <?php if (!empty($player['ea_evolved'])): ?><span class="badge badge-ea-evo">EA-evo</span><?php endif; ?>
+                        <?php if (!empty($player['is_loan'])): ?><span class="badge">leen</span><?php endif; ?>
+                    </div>
+                    <?php foreach ($result['live'] as $liveEvo): ?>
+                        <p class="hint">Zit nu in de live evolution <strong><?= h($liveEvo['name']) ?></strong> (level <?= (int) ($liveEvo['current_level'] ?? 0) ?> van <?= (int) $liveEvo['total_levels'] ?>).</p>
+                    <?php endforeach; ?>
+                    <?php if (!$result['options']): ?>
+                        <p class="dim">Kan nu in geen enkele beschikbare evolution.</p>
+                    <?php else: ?>
+                        <p class="hint">Kan in <?= count($result['options']) ?> evolution<?= count($result['options']) === 1 ? '' : 's' ?>, volgens EA's eigen eisencontrole. Grootste OVR-winst eerst.</p>
+                        <div class="table-wrap">
+                            <table class="players-table">
+                                <thead><tr><th>Evolution</th><th>Categorie</th><th>Verwacht OVR</th><th>Levels</th><th>Starten kan tot</th><th></th></tr></thead>
+                                <tbody>
+                                <?php foreach ($result['options'] as $option): ?>
+                                    <?php $evo = $option['evo']; $enrollEnd = $evo['enroll_ends_at'] ?: $evo['ends_at']; ?>
+                                    <tr>
+                                        <td class="player-name">
+                                            <?= h($evo['name']) ?>
+                                            <?php if ($evo['repeatable']): ?><span class="badge" title="Herhaalbaar">herhaalbaar</span><?php endif; ?>
+                                        </td>
+                                        <td class="dim"><?= h($evo['category'] ?? '') ?></td>
+                                        <td class="<?= $option['gain'] > 0 ? 'stat-boosted' : 'dim' ?>"><?= (int) $option['expected'] ?><?php if ($option['gain'] > 0): ?><small>+<?= (int) $option['gain'] ?></small><?php endif; ?></td>
+                                        <td><?= (int) $evo['total_levels'] ?></td>
+                                        <td class="dim"><?= $enrollEnd ? h(date('d-m-Y H:i', strtotime($enrollEnd))) : '–' ?></td>
+                                        <td class="actions"><a href="<?= url('/evolution_ea.php') ?>?slot=<?= (int) $evo['slot_id'] ?>&amp;item=<?= rawurlencode($eaId) ?>#resultaat">Bekijk</a></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php endif; ?>
+                </section>
+            <?php endforeach; ?>
+        <?php endif; ?>
+    <?php endif; ?>
 
     <h2 id="live">Live in EA</h2>
     <?php if (!$live): ?>
