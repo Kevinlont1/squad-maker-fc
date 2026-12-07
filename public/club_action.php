@@ -59,7 +59,7 @@ switch ($_POST['action'] ?? '') {
             $counts['deleted'],
             $extra ? ' Ook bijgewerkt: ' . implode(', ', $extra) . '.' : ''
         ));
-        $back = url('/index.php');
+        $back = url('/players.php');
         break;
 
     default:

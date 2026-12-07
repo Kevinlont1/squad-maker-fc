@@ -147,6 +147,8 @@ final class PlayerRepository
             'ea_evolved' => !empty($card['ea_evolved']) ? 1 : 0,
             'ea_base_rating' => $card['ea_base_rating'] ?? null,
             'ea_base_stats' => self::encodeBaseStats($card),
+            'card_rarity' => self::cardRarity($card),
+            'card_type' => self::cardType($card),
             'last_scanned_at' => $scannedAt,
         ];
         $columns = array_keys($values);
@@ -175,7 +177,8 @@ final class PlayerRepository
     {
         static $stmt = null;
         $stmt ??= Database::connection()->prepare(
-            'UPDATE players SET last_scanned_at = ?, ea_definition_id = ?, ea_evolved = ?, ea_base_rating = ?, ea_base_stats = ? WHERE id = ?'
+            'UPDATE players SET last_scanned_at = ?, ea_definition_id = ?, ea_evolved = ?, ea_base_rating = ?, ea_base_stats = ?,
+                card_rarity = ?, card_type = ? WHERE id = ?'
         );
         $stmt->execute([
             $scannedAt,
@@ -183,8 +186,22 @@ final class PlayerRepository
             !empty($card['ea_evolved']) ? 1 : 0,
             $card['ea_base_rating'] ?? null,
             self::encodeBaseStats($card),
+            self::cardRarity($card),
+            self::cardType($card),
             $id,
         ]);
+    }
+
+    private static function cardRarity(array $card): ?int
+    {
+        $flag = $card['card_rarity'] ?? null;
+        return is_int($flag) && $flag >= 0 && $flag < 10000 ? $flag : null;
+    }
+
+    private static function cardType(array $card): ?string
+    {
+        $type = trim((string) ($card['card_type'] ?? ''));
+        return $type !== '' ? mb_substr($type, 0, 60) : null;
     }
 
     private static function encodeBaseStats(array $card): ?string

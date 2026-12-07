@@ -164,7 +164,7 @@ require __DIR__ . '/partials/header.php';
 
     <div class="form-actions">
         <button type="submit" class="btn btn-primary"><?= $id ? 'Wijzigingen opslaan' : 'Speler toevoegen' ?></button>
-        <a href="<?= url('/index.php') ?>" class="btn">Annuleren</a>
+        <a href="<?= url('/players.php') ?>" class="btn">Annuleren</a>
     </div>
 </form>
 

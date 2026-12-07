@@ -11,5 +11,5 @@ if ($id > 0) {
     PlayerRepository::delete($id);
 }
 
-header('Location: ' . url('/index.php') . '?deleted=1');
+header('Location: ' . url('/players.php') . '?deleted=1');
 exit;

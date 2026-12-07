@@ -40,6 +40,22 @@ test('evo-speler: actuele stats en rating, met basisrating erbij', () => {
   assert.equal(player.club, 'West Ham');
 });
 
+test('kaartsoort: rareflag en EA-naam, leeg als ze ontbreken', () => {
+  const { player } = mapPlayer({ ...summerville, rareflag: 12, rarityName: ' Icon ' });
+  assert.equal(player.card_rarity, 12);
+  assert.equal(player.card_type, 'Icon');
+  const plain = mapPlayer(summerville).player;
+  assert.equal(plain.card_rarity, null);
+  assert.equal(plain.card_type, null);
+});
+
+test('kaartsoort: versleutelde naam uit de webapp wordt genegeerd', () => {
+  const { player } = mapPlayer({ ...summerville, rareflag: 161, rarityName: '9Éö±\u0005\u000b\u0016èçW¢ñ3\u0016.Éòº\u0012r' });
+  assert.equal(player.card_rarity, 161);
+  assert.equal(player.card_type, null);
+  assert.equal(mapPlayer({ ...summerville, rareflag: 69, rarityName: 'Ads & Sponsorships' }).player.card_type, 'Ads & Sponsorships');
+});
+
 test('keeper krijgt gk_rating', () => {
   const { player } = mapPlayer(vanDerSar);
   assert.equal(player.primary_position, 'GK');

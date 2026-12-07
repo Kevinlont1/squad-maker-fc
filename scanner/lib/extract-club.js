@@ -85,6 +85,29 @@ async function extractClub(options) {
     }
   };
 
+  // Naam van de kaartsoort (rareflag), bv. "Icon" of "Team of the Week". Eerst
+  // via de vertalingen, anders via de rarity-repository van de webapp. Die laatste
+  // geeft bij de meeste soorten versleutelde tekst; alleen leesbare namen tellen.
+  const readable = (value) => typeof value === 'string'
+    && /^[\p{L}\p{N}][\p{L}\p{N} &'’.,:!+\-/()]{1,59}$/u.test(value.trim());
+  const rarityNames = new Map();
+  const rarityName = (flag) => {
+    if (typeof flag !== 'number') return null;
+    if (rarityNames.has(flag)) return rarityNames.get(flag);
+    let name = localize(`item.raretype${flag}`);
+    if (!readable(name)) {
+      name = null;
+      try {
+        const rarity = repositories.Rarity && typeof repositories.Rarity.get === 'function' ? repositories.Rarity.get(flag) : null;
+        if (rarity && readable(rarity.name)) name = rarity.name;
+      } catch (e) {
+        // niet beschikbaar in deze versie van de webapp
+      }
+    }
+    rarityNames.set(flag, name);
+    return name;
+  };
+
   return {
     ok: true,
     complete,
@@ -113,6 +136,8 @@ async function extractClub(options) {
         teamName: localize(`global.teamFull.${year}.team${item.teamId}`) || localize(`global.teamabbr15.${year}.team${item.teamId}`),
         leagueName: localize(`global.leagueFull.${year}.league${item.leagueId}`),
         nationName: localize(`search.nationName.nation${item.nationId}`),
+        rareflag: item.rareflag,
+        rarityName: rarityName(item.rareflag),
         limitedUse: call(item, 'isLimitedUse', false),
         evolved: call(item, 'isAcademyGraduate', false),
         evoInProgress: call(item, 'isEvolutionInProgress', false) || call(item, 'isEnrolledInAcademy', false),

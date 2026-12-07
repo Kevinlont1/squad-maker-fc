@@ -49,5 +49,5 @@ if ($id) {
     PlayerRepository::create($data, $positions, $primaryPosition, $evolutionIds);
 }
 
-header('Location: ' . url('/index.php'));
+header('Location: ' . url('/players.php'));
 exit;

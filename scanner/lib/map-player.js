@@ -27,6 +27,13 @@ function uniqueCodes(values) {
   return out;
 }
 
+/** Naam van de kaartsoort, alleen als het leesbare tekst is (de webapp geeft soms versleutelde namen). */
+function cardTypeName(value) {
+  if (typeof value !== 'string') return null;
+  const name = value.trim();
+  return /^[\p{L}\p{N}][\p{L}\p{N} &'’.,:!+\-/()]{1,59}$/u.test(name) ? name : null;
+}
+
 function displayName(raw) {
   const knownAs = (raw.knownAs || '').trim();
   if (knownAs && knownAs !== '---') return knownAs;
@@ -80,6 +87,9 @@ function mapPlayer(raw) {
       // Stats van de kaart vóór EA-evo's (alleen bij geëvolueerde kaarten), om te tonen wat er veranderde.
       ea_base_stats: (Boolean(raw.evolved) || baseRating !== rating) ? toStats(raw.baseAttributes) : null,
       ea_evo_in_progress: Boolean(raw.evoInProgress),
+      // Kaartsoort: EA's rareflag (0 = normaal, 1 = rare, hoger = speciaal) en de naam die EA erbij geeft.
+      card_rarity: Number.isInteger(raw.rareflag) && raw.rareflag >= 0 ? raw.rareflag : null,
+      card_type: cardTypeName(raw.rarityName),
     },
   };
 }

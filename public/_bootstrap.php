@@ -17,6 +17,7 @@ require_once __DIR__ . '/../src/EaEvolutionRepository.php';
 require_once __DIR__ . '/../src/EaDataRepository.php';
 require_once __DIR__ . '/../src/SquadAnalysis.php';
 require_once __DIR__ . '/../src/ScannerRunner.php';
+require_once __DIR__ . '/../src/CardStyle.php';
 
 // Database altijd up-to-date houden (voert alleen nog niet uitgevoerde migraties uit).
 Migrator::run();
