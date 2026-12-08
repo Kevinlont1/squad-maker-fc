@@ -16,7 +16,9 @@ foreach (PlayerRepository::all() as $player) {
 }
 
 $live = array_values(array_filter($eaEvolutions, static fn($e) => (int) $e['is_active'] === 1));
-$available = array_values(array_filter($eaEvolutions, static fn($e) => (int) $e['is_active'] === 0));
+$available = array_values(array_filter($eaEvolutions, static fn($e) => (int) $e['is_active'] === 0 && !$e['done']));
+// Zelf afgevinkt als "al gedaan" (of volgens EA geen herhalingen meer over).
+$doneEvos = array_values(array_filter($eaEvolutions, static fn($e) => (int) $e['is_active'] === 0 && $e['done']));
 $categories = array_values(array_unique(array_filter(array_column($available, 'category'))));
 $evolved = array_values(array_filter($playersByEaId, static fn($p) => !empty($p['ea_evolved'])));
 usort($evolved, static fn($a, $b) => $b['base']['overall_rating'] <=> $a['base']['overall_rating']);
@@ -124,6 +126,7 @@ require __DIR__ . '/partials/header.php';
                         <span class="dim"><?= h(implode('/', $player['base_positions'])) ?> &middot; <?= h($player['club']) ?></span>
                         <?php if (!empty($player['ea_evolved'])): ?><span class="badge badge-ea-evo">EA-evo</span><?php endif; ?>
                         <?php if (!empty($player['is_loan'])): ?><span class="badge">leen</span><?php endif; ?>
+                        <a class="btn btn-small" href="<?= url('/evo_chain.php') ?>?item=<?= rawurlencode($eaId) ?>">Evo-chain maken</a>
                     </div>
                     <?php foreach ($result['live'] as $liveEvo): ?>
                         <p class="hint">Zit nu in de live evolution <strong><?= h($liveEvo['name']) ?></strong> (level <?= (int) ($liveEvo['current_level'] ?? 0) ?> van <?= (int) $liveEvo['total_levels'] ?>).</p>
@@ -147,7 +150,8 @@ require __DIR__ . '/partials/header.php';
                                         <td class="<?= $option['gain'] > 0 ? 'stat-boosted' : 'dim' ?>"><?= (int) $option['expected'] ?><?php if ($option['gain'] > 0): ?><small>+<?= (int) $option['gain'] ?></small><?php endif; ?></td>
                                         <td><?= (int) $evo['total_levels'] ?></td>
                                         <td class="dim"><?= $enrollEnd ? h(date('d-m-Y H:i', strtotime($enrollEnd))) : '–' ?></td>
-                                        <td class="actions"><a href="<?= url('/evolution_ea.php') ?>?slot=<?= (int) $evo['slot_id'] ?>&amp;item=<?= rawurlencode($eaId) ?>#resultaat">Bekijk</a></td>
+                                        <td class="actions"><a href="<?= url('/evolution_ea.php') ?>?slot=<?= (int) $evo['slot_id'] ?>&amp;item=<?= rawurlencode($eaId) ?>#resultaat">Bekijk</a>
+                                            &middot; <a href="<?= url('/evo_chain.php') ?>?item=<?= rawurlencode($eaId) ?>&amp;chain=<?= (int) $evo['slot_id'] ?>" title="Wat kan hierna nog?">Chain</a></td>
                                     </tr>
                                 <?php endforeach; ?>
                                 </tbody>
@@ -236,7 +240,10 @@ require __DIR__ . '/partials/header.php';
                 </summary>
 
                 <div class="evo-card-body">
-                    <?php if ($evo['description']): ?><p class="hint"><?= h($evo['description']) ?></p><?php endif; ?>
+                    <div class="evo-card-actions">
+                        <?php if ($evo['description']): ?><p class="hint"><?= h($evo['description']) ?></p><?php endif; ?>
+                        <?php $doneBack = url('/evolutions.php') . '#beschikbaar'; require __DIR__ . '/partials/evo_done_button.php'; ?>
+                    </div>
 
                     <div class="evo-columns">
                         <div>
@@ -285,6 +292,22 @@ require __DIR__ . '/partials/header.php';
         <?php endforeach; ?>
     </div>
     <p class="empty-state" id="evo-none" hidden>Geen evolutions in deze selectie.</p>
+
+    <?php if ($doneEvos): ?>
+        <details class="skipped" id="al-gedaan">
+            <summary>Al gedaan (<?= count($doneEvos) ?>)</summary>
+            <p class="hint">Deze evolutions tellen niet mee bij de beschikbare evolutions, het opzoeken van spelers en de evo-chain.</p>
+            <ul class="evo-done-list">
+                <?php foreach ($doneEvos as $evo): ?>
+                    <li>
+                        <a href="<?= url('/evolution_ea.php') ?>?slot=<?= (int) $evo['slot_id'] ?>"><?= h($evo['name']) ?></a>
+                        <span class="dim"><?= h($evo['category'] ?? '') ?><?= empty($evo['marked_done']) ? ' · volgens EA geen herhalingen meer' : '' ?></span>
+                        <?php $doneBack = url('/evolutions.php') . '#al-gedaan'; require __DIR__ . '/partials/evo_done_button.php'; ?>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </details>
+    <?php endif; ?>
 
     <h2 id="geevolueerd">Al geëvolueerd (<?= count($evolved) ?>)</h2>
     <?php if (!$evolved): ?>

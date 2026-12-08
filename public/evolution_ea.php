@@ -36,9 +36,26 @@ require __DIR__ . '/partials/header.php';
 
 <p><a href="<?= url('/evolutions.php') ?>#beschikbaar">&larr; Alle evolutions</a></p>
 
+<?php if ($evo['done']): ?>
+    <div class="evo-done-banner">
+        <span>&#10003; <?= !empty($evo['marked_done']) ? 'Je hebt deze evolution afgevinkt als gedaan.' : 'Volgens EA kun je deze evolution niet meer doen.' ?>
+            Hij staat niet meer bij de beschikbare evolutions en in de evo-chain.</span>
+        <?php $doneBack = url('/evolution_ea.php') . '?slot=' . (int) $evo['slot_id']; require __DIR__ . '/partials/evo_done_button.php'; ?>
+    </div>
+<?php elseif (empty($evo['is_active'])): ?>
+    <div class="evo-done-banner is-open">
+        <span class="hint">Heb je deze evolution al gedaan? Vink hem af, dan verdwijnt hij uit de lijsten en de evo-chain.</span>
+        <?php $doneBack = url('/evolution_ea.php') . '?slot=' . (int) $evo['slot_id']; require __DIR__ . '/partials/evo_done_button.php'; ?>
+    </div>
+<?php endif; ?>
+
 <?php if ($selectedPlayer): ?>
     <section class="preview-card" id="resultaat">
         <h2><?= h($selectedPlayer['name']) ?> in <?= h($evo['name']) ?></h2>
+        <p class="chain-cta">
+            <a class="btn btn-small" href="<?= url('/evo_chain.php') ?>?item=<?= rawurlencode($selectedItem) ?>&amp;chain=<?= $evoSlotId ?>">Verder evolueren &rarr;</a>
+            <span class="hint">Bekijk welke evolutions <?= h($selectedPlayer['name']) ?> na deze evo nog kan doen (evo-chain).</span>
+        </p>
         <?php if (!$selectedPreview): ?>
             <p class="hint">Nog niet opgevraagd. EA rekent het exacte resultaat uit, inclusief alle sub-stats.</p>
             <form method="post" action="<?= url('/evolution_preview.php') ?>" class="js-busy">

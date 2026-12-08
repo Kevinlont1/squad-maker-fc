@@ -13,7 +13,7 @@ $navItems = [
     'evolutions.php' => 'Evolutions',
     'optimize.php' => 'Opstelling',
 ];
-$navAliases = ['player_form.php' => 'players.php', 'evolution_form.php' => 'evolutions.php', 'evolution_ea.php' => 'evolutions.php'];
+$navAliases = ['player_form.php' => 'players.php', 'evolution_form.php' => 'evolutions.php', 'evolution_ea.php' => 'evolutions.php', 'evo_chain.php' => 'evolutions.php'];
 $activeScript = $navAliases[$currentScript] ?? $currentScript;
 $pageSlug = preg_replace('/[^a-z0-9_-]/', '', pathinfo($currentScript, PATHINFO_FILENAME));
 ?>

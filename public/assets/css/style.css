@@ -636,6 +636,78 @@ a.plan-stat:hover { border-color: var(--border-strong); transform: translateY(-2
 .restriction-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .restriction-chips .hint { margin: 0; }
 
+/* ---- evo-chain -------------------------------------------------------- */
+
+.chain { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin: 18px 0; }
+.chain-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 170px;
+    max-width: 240px;
+    padding: 12px 14px;
+    background: var(--panel);
+    border: 1px solid var(--evo-soft);
+    border-color: rgba(168, 85, 247, 0.45);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow);
+}
+.chain-card.is-start { border-color: var(--border); min-width: 110px; }
+.chain-card.is-invalid { border-color: var(--danger); }
+.chain-label { font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
+.chain-exact { color: var(--ea-text); }
+.chain-estimate { color: var(--warn); }
+.chain-name { font-weight: 700; color: var(--text); text-decoration: none; line-height: 1.25; }
+.chain-name:hover { color: var(--evo-text); }
+.chain-ovr { font-family: var(--font-display); font-size: 2rem; font-weight: 800; line-height: 1; color: var(--gold); }
+.chain-ovr small { font-size: 0.95rem; color: var(--accent); margin-left: 4px; }
+.chain-pos { font-size: 0.78rem; color: var(--text-dim); }
+.chain-stats { display: flex; flex-wrap: wrap; gap: 3px 8px; font-size: 0.72rem; color: var(--text-faint); }
+.chain-stats .is-up { color: var(--text); }
+.chain-stats small { color: var(--accent); margin-left: 1px; }
+.chain-warning { margin: 4px 0 0; font-size: 0.75rem; color: var(--danger-text); }
+.chain-actions { display: flex; gap: 10px; margin-top: auto; padding-top: 6px; font-size: 0.75rem; }
+.chain-actions a { color: var(--text-dim); }
+.chain-actions a:hover { color: var(--text); }
+.chain-arrow { align-self: center; color: var(--text-faint); font-size: 1.3rem; }
+.chain-summary .chain-positions { font-size: 1.3rem; }
+.players-table td.chain-stat-gains { font-size: 0.8rem; white-space: normal; min-width: 150px; max-width: 220px; }
+.chain-stat-gains span { display: inline-block; margin-right: 6px; white-space: nowrap; }
+.chain-stat-gains span:not(.dim) { color: var(--accent); }
+.chain-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.chain-cta .hint { margin: 0; }
+.evo-live-player .btn-small { margin-left: auto; margin-top: 0; }
+@media (max-width: 640px) {
+    .chain-arrow { transform: rotate(90deg); width: 100%; text-align: center; }
+    .chain-card { max-width: none; width: 100%; }
+}
+
+/* ---- evo's afvinken als "al gedaan" ----------------------------------- */
+
+.evo-card-actions { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.evo-card-actions .hint { margin: 0; }
+.evo-card-actions .evo-done-form { margin-left: auto; flex-shrink: 0; }
+.evo-done-form .btn-small { margin-top: 0; }
+.evo-done-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    margin-bottom: 16px;
+    background: var(--accent-soft);
+    border: 1px solid rgba(61, 220, 132, 0.4);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+}
+.evo-done-banner.is-open { background: var(--panel); border-color: var(--border); }
+.evo-done-banner .hint { margin: 0; }
+.evo-done-list { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.evo-done-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.evo-done-list a { color: var(--text); font-weight: 600; }
+.evo-done-list .evo-done-form { margin-left: auto; }
+
 /* ---- spelers kiezen (vastzetten / uitsluiten) -------------------------- */
 
 .picker {

@@ -13,7 +13,10 @@ final class EaEvolutionRepository
     /** @return array[] alle evo's, live eerst, met gedecodeerde JSON-velden */
     public static function all(): array
     {
-        $rows = Database::connection()->query('SELECT * FROM ea_evolutions ORDER BY sort_order')->fetchAll();
+        $rows = Database::connection()->query(
+            'SELECT e.*, (d.slot_id IS NOT NULL) AS marked_done FROM ea_evolutions e
+             LEFT JOIN ea_evolution_done d ON d.slot_id = e.slot_id ORDER BY e.sort_order'
+        )->fetchAll();
         return array_map([self::class, 'decode'], $rows);
     }
 
@@ -31,8 +34,10 @@ final class EaEvolutionRepository
     public static function availableForItem(string $eaItemId): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT e.* FROM ea_evolutions e JOIN ea_evolution_eligible el ON el.slot_id = e.slot_id
-             WHERE el.ea_item_id = ? AND e.is_active = 0 ORDER BY e.sort_order'
+            'SELECT e.*, (d.slot_id IS NOT NULL) AS marked_done FROM ea_evolutions e
+             JOIN ea_evolution_eligible el ON el.slot_id = e.slot_id
+             LEFT JOIN ea_evolution_done d ON d.slot_id = e.slot_id
+             WHERE el.ea_item_id = ? AND e.is_active = 0 AND d.slot_id IS NULL ORDER BY e.sort_order'
         );
         $stmt->execute([$eaItemId]);
         return array_map([self::class, 'decode'], $stmt->fetchAll());
@@ -40,7 +45,10 @@ final class EaEvolutionRepository
 
     public static function find(int $slotId): ?array
     {
-        $stmt = Database::connection()->prepare('SELECT * FROM ea_evolutions WHERE slot_id = ?');
+        $stmt = Database::connection()->prepare(
+            'SELECT e.*, (d.slot_id IS NOT NULL) AS marked_done FROM ea_evolutions e
+             LEFT JOIN ea_evolution_done d ON d.slot_id = e.slot_id WHERE e.slot_id = ?'
+        );
         $stmt->execute([$slotId]);
         $row = $stmt->fetch();
         return $row ? self::decode($row) : null;
@@ -134,6 +142,21 @@ final class EaEvolutionRepository
             $preview = json_decode((string) $row['preview'], true);
             if (is_array($preview)) {
                 $result[(string) $row['ea_item_id']] = $preview + ['fetched_at' => $row['fetched_at']];
+            }
+        }
+        return $result;
+    }
+
+    /** @return array<int, array> slot_id => preview, alle opgevraagde previews van één kaart */
+    public static function previewsForItem(string $eaItemId): array
+    {
+        $stmt = Database::connection()->prepare('SELECT slot_id, preview, fetched_at FROM ea_evolution_previews WHERE ea_item_id = ?');
+        $stmt->execute([$eaItemId]);
+        $result = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $preview = json_decode((string) $row['preview'], true);
+            if (is_array($preview)) {
+                $result[(int) $row['slot_id']] = $preview + ['fetched_at' => $row['fetched_at']];
             }
         }
         return $result;
@@ -262,7 +285,23 @@ final class EaEvolutionRepository
         foreach (['requirements', 'levels', 'playstyles'] as $field) {
             $row[$field] = json_decode((string) $row[$field], true) ?: [];
         }
+        // Al gedaan: zelf afgevinkt, of volgens EA geen herhalingen meer over.
+        $row['done'] = !empty($row['marked_done'])
+            || (empty($row['repeatable']) && $row['remaining_repetitions'] !== null && (int) $row['remaining_repetitions'] === 0 && empty($row['is_active']));
         return $row;
+    }
+
+    // ---- zelf afgevinkt: "al gedaan" --------------------------------------
+
+    public static function markDone(int $slotId, string $name, bool $done): void
+    {
+        $pdo = Database::connection();
+        if ($done) {
+            $pdo->prepare('REPLACE INTO ea_evolution_done (slot_id, name, marked_at) VALUES (?, ?, NOW())')
+                ->execute([$slotId, mb_substr($name, 0, 150)]);
+        } else {
+            $pdo->prepare('DELETE FROM ea_evolution_done WHERE slot_id = ?')->execute([$slotId]);
+        }
     }
 
     private static function toDateTime(?string $iso): ?string

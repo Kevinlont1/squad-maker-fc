@@ -14,7 +14,7 @@ $starters = count(array_filter($players, static fn($p) => !empty($p['always_star
 
 $eaEvolutions = EaEvolutionRepository::all();
 $liveEvos = array_values(array_filter($eaEvolutions, static fn($e) => (int) $e['is_active'] === 1));
-$availableEvos = array_values(array_filter($eaEvolutions, static fn($e) => (int) $e['is_active'] === 0));
+$availableEvos = array_values(array_filter($eaEvolutions, static fn($e) => (int) $e['is_active'] === 0 && !$e['done']));
 
 // Beschikbare evo's waar je minstens één (geïmporteerde) speler voor hebt.
 $eaIds = [];
