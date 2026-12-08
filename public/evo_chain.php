@@ -20,6 +20,7 @@ if (!$player) {
     exit;
 }
 
+$playerRecord = $player;
 $allEvos = EaEvolutionRepository::all();
 // Evo's die je al gedaan hebt komen niet in de keuzes (wel als ze al in de chain staan).
 $openEvos = array_values(array_filter($allEvos, static fn($e) => !$e['done']));
@@ -108,14 +109,60 @@ require __DIR__ . '/partials/header.php';
 </div>
 
 <?php if ($steps): ?>
-    <?php $totalGain = $final['overall_rating'] - $start['overall_rating']; ?>
-    <div class="team-stats chain-summary">
-        <div class="team-stat is-rating"><span>Eindkaart</span><b><?= (int) $final['overall_rating'] ?></b><small><?= $totalGain > 0 ? '+' . $totalGain . ' OVR' : 'geen OVR-winst' ?></small></div>
-        <div class="team-stat"><span>Evolutions</span><b><?= count($steps) ?></b><small><?= count(array_filter($steps, static fn($s) => $s['exact'])) ?> exact, <?= count(array_filter($steps, static fn($s) => !$s['exact'])) ?> geschat</small></div>
-        <div class="team-stat"><span>Posities</span><b class="chain-positions"><?= h(implode('/', $final['positions'])) ?></b>
-            <?php $newPositions = array_diff($final['positions'], $start['positions']); ?>
-            <small><?= $newPositions ? 'nieuw: ' . h(implode(', ', $newPositions)) : 'geen nieuwe' ?></small></div>
-    </div>
+    <?php
+    $totalGain = $final['overall_rating'] - $start['overall_rating'];
+    $exactCount = count(array_filter($steps, static fn($s) => $s['exact']));
+    $newPositions = array_values(array_diff($final['positions'], $start['positions']));
+    // Kaart zoals hij nu is, en de eindkaart in evo-ontwerp met de boosts gemarkeerd.
+    $asCard = static function (array $card, bool $evolved) use ($player, $start): array {
+        $result = $player;
+        foreach (['overall_rating', 'pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical'] as $stat) {
+            $result[$stat] = (int) $card[$stat];
+        }
+        $result['primary_position'] = in_array($player['primary_position'] ?? '', $card['positions'], true)
+            ? $player['primary_position'] : ($card['positions'][0] ?? '');
+        $result['always_starter'] = 0;
+        $result['boosts'] = [];
+        if ($evolved) {
+            $result['ea_evolved'] = 1;
+            foreach (['pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical'] as $stat) {
+                $result['boosts'][$stat] = (int) $card[$stat] - (int) $start[$stat];
+            }
+        }
+        return $result;
+    };
+    $cardLabels = $statLabels;
+    $cardShowBoosts = true;
+    ?>
+    <section class="chain-showcase" aria-label="Kaart voor en na de chain">
+        <figure class="chain-showcase-card">
+            <?php $player = $asCard($start, false); $cardLarge = false; require __DIR__ . '/partials/player_card.php'; ?>
+            <figcaption>Nu</figcaption>
+        </figure>
+        <div class="chain-showcase-arrow" aria-hidden="true">
+            <span><?= $totalGain > 0 ? '+' . $totalGain : '±0' ?></span>
+            <b>&rarr;</b>
+            <small><?= count($steps) ?> evo<?= count($steps) === 1 ? '' : "'s" ?></small>
+        </div>
+        <figure class="chain-showcase-card is-final">
+            <?php $player = $asCard($final, true); $cardLarge = true; require __DIR__ . '/partials/player_card.php'; ?>
+            <figcaption>Na de chain<?= $exactCount === count($steps) ? ' &middot; exact (EA)' : ' &middot; geschat' ?></figcaption>
+        </figure>
+        <?php $player = $playerRecord; ?>
+        <dl class="chain-facts">
+            <div><dt>OVR</dt><dd><?= (int) $start['overall_rating'] ?> &rarr; <strong><?= (int) $final['overall_rating'] ?></strong><?php if ($totalGain > 0): ?> <span class="chain-up">+<?= $totalGain ?></span><?php endif; ?></dd></div>
+            <div><dt>Evolutions</dt><dd><?= count($steps) ?> <span class="dim">(<?= $exactCount ?> exact, <?= count($steps) - $exactCount ?> geschat)</span></dd></div>
+            <div><dt>Posities</dt><dd><?= h(implode(' / ', $final['positions'])) ?><?php if ($newPositions): ?> <span class="chain-up">nieuw: <?= h(implode(', ', $newPositions)) ?></span><?php endif; ?></dd></div>
+            <?php if (($final['playstyles'] ?? null) !== null): ?>
+                <div><dt>PlayStyles</dt><dd><?= (int) $final['playstyles'] ?> / <?= (int) $final['playstyles_plus'] ?>+
+                    <?php $psGain = ((int) $final['playstyles'] + (int) $final['playstyles_plus']) - ((int) $start['playstyles'] + (int) $start['playstyles_plus']); ?>
+                    <?php if ($psGain > 0): ?><span class="chain-up">+<?= $psGain ?></span><?php endif; ?></dd></div>
+            <?php endif; ?>
+            <?php if ($exactCount < count($steps)): ?>
+                <p class="hint">Geschatte stats kunnen een paar punten afwijken; OVR klopt vrijwel altijd.</p>
+            <?php endif; ?>
+        </dl>
+    </section>
     <form method="post" action="<?= url('/evo_chain_plan.php') ?>" class="form-actions">
         <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
         <input type="hidden" name="item" value="<?= h($eaItemId) ?>">

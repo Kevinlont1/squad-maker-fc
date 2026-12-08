@@ -670,7 +670,45 @@ a.plan-stat:hover { border-color: var(--border-strong); transform: translateY(-2
 .chain-actions a { color: var(--text-dim); }
 .chain-actions a:hover { color: var(--text); }
 .chain-arrow { align-self: center; color: var(--text-faint); font-size: 1.3rem; }
-.chain-summary .chain-positions { font-size: 1.3rem; }
+/* voor/na-weergave met de spelerskaarten */
+.chain-showcase {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 18px 26px;
+    margin: 8px 0 20px;
+    padding: 22px 24px;
+    background:
+        radial-gradient(420px 220px at 62% 40%, rgba(45, 212, 191, 0.12), transparent 70%),
+        var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+}
+.chain-showcase-card { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.chain-showcase-card .fut-card { width: 170px; }
+.chain-showcase-card.is-final .fut-card { width: 240px; box-shadow: inset 0 0 0 2px var(--card-edge), inset 0 0 0 4px rgba(0, 0, 0, 0.12), 0 24px 50px -18px var(--card-glow); }
+.chain-showcase-card:not(.is-final) .fut-card { opacity: 0.85; filter: saturate(0.85); }
+.chain-showcase-card figcaption { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
+.chain-showcase-arrow { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--text-faint); }
+.chain-showcase-arrow span { font-family: var(--font-display); font-size: 1.6rem; font-weight: 800; color: var(--accent); }
+.chain-showcase-arrow b { font-size: 1.8rem; line-height: 1; }
+.chain-showcase-arrow small { font-size: 0.75rem; }
+.fut-stats dd small { font-family: var(--font-body); font-size: 0.6rem; font-weight: 700; margin-left: 2px; opacity: 0.9; vertical-align: super; }
+.chain-facts { flex: 1; min-width: 220px; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.chain-facts div { display: flex; flex-direction: column; gap: 2px; }
+.chain-facts dt { font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
+.chain-facts dd { margin: 0; font-size: 0.95rem; color: var(--text); }
+.chain-facts strong { font-family: var(--font-display); font-size: 1.3rem; color: var(--gold); }
+.chain-facts .hint { margin: 4px 0 0; }
+.chain-up { color: var(--accent); font-weight: 600; font-size: 0.85rem; }
+@media (max-width: 640px) {
+    .chain-showcase { justify-content: center; padding: 18px 16px; }
+    .chain-showcase-arrow { flex-direction: row; gap: 8px; width: 100%; justify-content: center; }
+    .chain-showcase-arrow b { transform: rotate(90deg); }
+    .chain-showcase-card .fut-card { width: 150px; }
+    .chain-showcase-card.is-final .fut-card { width: 210px; }
+}
 .players-table td.chain-stat-gains { font-size: 0.8rem; white-space: normal; min-width: 150px; max-width: 220px; }
 .chain-stat-gains span { display: inline-block; margin-right: 6px; white-space: nowrap; }
 .chain-stat-gains span:not(.dim) { color: var(--accent); }

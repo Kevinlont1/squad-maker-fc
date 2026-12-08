@@ -3,9 +3,11 @@
  * Voorkant van een spelerskaart in het ontwerp van de kaartsoort (CardStyle).
  * @var array $player speler uit PlayerRepository::all()
  * @var bool|null $cardLarge true = grote versie (in de detailweergave)
+ * @var bool|null $cardShowBoosts true = toon "+N" bij stats met een boost ($player['boosts'])
+ * @var array|null $cardLabels andere statnamen, bv. DIV/HAN/... voor keepers
  */
 $cardStyle = CardStyle::for($player);
-$cardStatLabels = ['pace' => 'PAC', 'shooting' => 'SHO', 'passing' => 'PAS', 'dribbling' => 'DRI', 'defending' => 'DEF', 'physical' => 'PHY'];
+$cardStatLabels = $cardLabels ?? ['pace' => 'PAC', 'shooting' => 'SHO', 'passing' => 'PAS', 'dribbling' => 'DRI', 'defending' => 'DEF', 'physical' => 'PHY'];
 ?>
 <div class="fut-card fut-<?= h($cardStyle['key']) ?><?= $cardStyle['rare'] ? ' is-rare' : '' ?><?= !empty($cardLarge) ? ' fut-card-large' : '' ?>"
      <?= $cardStyle['hue'] !== null ? 'style="--card-hue: ' . (int) $cardStyle['hue'] . '"' : '' ?>>
@@ -21,8 +23,8 @@ $cardStatLabels = ['pace' => 'PAC', 'shooting' => 'SHO', 'passing' => 'PAS', 'dr
     <div class="fut-type"><?= h($cardStyle['label']) ?></div>
     <dl class="fut-stats">
         <?php foreach ($cardStatLabels as $stat => $label): ?>
-            <div<?= !empty($player['boosts'][$stat]) ? ' class="is-boosted" title="Met geplande evo ' . sprintf('%+d', $player['boosts'][$stat]) . '"' : '' ?>>
-                <dt><?= $label ?></dt><dd><?= (int) $player[$stat] ?></dd>
+            <div<?= !empty($player['boosts'][$stat]) ? ' class="is-boosted" title="' . (!empty($cardShowBoosts) ? 'Door de evo' : 'Met geplande evo') . ' ' . sprintf('%+d', $player['boosts'][$stat]) . '"' : '' ?>>
+                <dt><?= $label ?></dt><dd><?= (int) $player[$stat] ?><?php if (!empty($cardShowBoosts) && !empty($player['boosts'][$stat])): ?><small><?= sprintf('%+d', $player['boosts'][$stat]) ?></small><?php endif; ?></dd>
             </div>
         <?php endforeach; ?>
     </dl>
