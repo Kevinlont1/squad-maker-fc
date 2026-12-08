@@ -74,71 +74,37 @@ require __DIR__ . '/partials/header.php';
 <p class="hint">Kies een evolution en kijk welke evolutions de kaart daarna nog kan doen. Stap 1 is exact als je het resultaat bij EA hebt opgevraagd;
     de stappen daarna schat de app (EA rekent alleen met kaarten die echt bestaan). OVR klopt vrijwel altijd, de andere stats kunnen een paar punten afwijken.</p>
 
-<div class="chain">
-    <div class="chain-card is-start">
-        <span class="chain-label">Nu</span>
-        <b class="chain-ovr"><?= (int) $start['overall_rating'] ?></b>
-        <span class="chain-pos"><?= h(implode('/', $start['positions'])) ?></span>
-    </div>
-
-    <?php foreach ($steps as $index => $step): ?>
-        <?php $before = $step['before']; $after = $step['after']; $gain = $after['overall_rating'] - $before['overall_rating']; ?>
-        <div class="chain-arrow" aria-hidden="true">&rarr;</div>
-        <div class="chain-card<?= $step['requirements']['ok'] === false ? ' is-invalid' : '' ?>">
-            <span class="chain-label">Stap <?= $index + 1 ?> &middot; <?= $step['exact'] ? '<span class="chain-exact">exact (EA)</span>' : '<span class="chain-estimate">geschat</span>' ?></span>
-            <a class="chain-name" href="<?= url('/evolution_ea.php') ?>?slot=<?= (int) $step['evo']['slot_id'] ?>&amp;item=<?= rawurlencode($eaItemId) ?>#resultaat"><?= h($step['evo']['name']) ?></a>
-            <b class="chain-ovr"><?= (int) $after['overall_rating'] ?><?php if ($gain > 0): ?><small>+<?= $gain ?></small><?php endif; ?></b>
-            <span class="chain-pos"><?= h(implode('/', $after['positions'])) ?></span>
-            <div class="chain-stats">
-                <?php foreach ($statLabels as $stat => $label): ?>
-                    <?php $diff = $after[$stat] - $before[$stat]; ?>
-                    <span class="<?= $diff > 0 ? 'is-up' : '' ?>"><?= $label ?> <?= (int) $after[$stat] ?><?= $diff > 0 ? '<small>+' . $diff . '</small>' : '' ?></span>
-                <?php endforeach; ?>
-            </div>
-            <?php if ($step['requirements']['ok'] === false): ?>
-                <p class="chain-warning">Voldoet hier niet aan: <?= h(implode(', ', array_column(array_filter($step['requirements']['checks'], static fn($c) => $c['ok'] === false), 'text'))) ?></p>
-            <?php endif; ?>
-            <div class="chain-actions">
-                <?php if ($index === 0 && !$step['exact']): ?>
-                    <a href="<?= url('/evolution_ea.php') ?>?slot=<?= (int) $step['evo']['slot_id'] ?>&amp;item=<?= rawurlencode($eaItemId) ?>#resultaat" title="Vraag het exacte resultaat op bij EA">exact opvragen</a>
-                <?php endif; ?>
-                <a href="<?= h($chainUrl(array_slice($chainSlots, 0, $index))) ?>" title="Deze stap en alles erna weghalen">&times; weghalen</a>
-            </div>
-        </div>
-    <?php endforeach; ?>
-</div>
-
-<?php if ($steps): ?>
-    <?php
-    $totalGain = $final['overall_rating'] - $start['overall_rating'];
-    $exactCount = count(array_filter($steps, static fn($s) => $s['exact']));
-    $newPositions = array_values(array_diff($final['positions'], $start['positions']));
-    // Kaart zoals hij nu is, en de eindkaart in evo-ontwerp met de boosts gemarkeerd.
-    $asCard = static function (array $card, bool $evolved) use ($player, $start): array {
-        $result = $player;
-        foreach (['overall_rating', 'pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical'] as $stat) {
-            $result[$stat] = (int) $card[$stat];
+<?php
+$totalGain = $final['overall_rating'] - $start['overall_rating'];
+$exactCount = count(array_filter($steps, static fn($s) => $s['exact']));
+$newPositions = array_values(array_diff($final['positions'], $start['positions']));
+// Kaart zoals hij nu is, en de eindkaart in evo-ontwerp met de boosts gemarkeerd.
+$asCard = static function (array $card, bool $evolved) use ($player, $start): array {
+    $result = $player;
+    foreach (['overall_rating', 'pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical'] as $stat) {
+        $result[$stat] = (int) $card[$stat];
+    }
+    $result['primary_position'] = in_array($player['primary_position'] ?? '', $card['positions'], true)
+        ? $player['primary_position'] : ($card['positions'][0] ?? '');
+    $result['always_starter'] = 0;
+    $result['boosts'] = [];
+    if ($evolved) {
+        $result['ea_evolved'] = 1;
+        foreach (['pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical'] as $stat) {
+            $result['boosts'][$stat] = (int) $card[$stat] - (int) $start[$stat];
         }
-        $result['primary_position'] = in_array($player['primary_position'] ?? '', $card['positions'], true)
-            ? $player['primary_position'] : ($card['positions'][0] ?? '');
-        $result['always_starter'] = 0;
-        $result['boosts'] = [];
-        if ($evolved) {
-            $result['ea_evolved'] = 1;
-            foreach (['pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical'] as $stat) {
-                $result['boosts'][$stat] = (int) $card[$stat] - (int) $start[$stat];
-            }
-        }
-        return $result;
-    };
-    $cardLabels = $statLabels;
-    $cardShowBoosts = true;
-    ?>
-    <section class="chain-showcase" aria-label="Kaart voor en na de chain">
-        <figure class="chain-showcase-card">
-            <?php $player = $asCard($start, false); $cardLarge = false; require __DIR__ . '/partials/player_card.php'; ?>
-            <figcaption>Nu</figcaption>
-        </figure>
+    }
+    return $result;
+};
+$cardLabels = $statLabels;
+$cardShowBoosts = true;
+?>
+<section class="chain-showcase<?= $steps ? '' : ' is-empty' ?>" aria-label="Kaart voor en na de chain">
+    <figure class="chain-showcase-card<?= $steps ? '' : ' is-current' ?>">
+        <?php $player = $asCard($start, false); $cardLarge = !$steps; require __DIR__ . '/partials/player_card.php'; ?>
+        <figcaption>Nu</figcaption>
+    </figure>
+    <?php if ($steps): ?>
         <div class="chain-showcase-arrow" aria-hidden="true">
             <span><?= $totalGain > 0 ? '+' . $totalGain : '±0' ?></span>
             <b>&rarr;</b>
@@ -148,21 +114,45 @@ require __DIR__ . '/partials/header.php';
             <?php $player = $asCard($final, true); $cardLarge = true; require __DIR__ . '/partials/player_card.php'; ?>
             <figcaption>Na de chain<?= $exactCount === count($steps) ? ' &middot; exact (EA)' : ' &middot; geschat' ?></figcaption>
         </figure>
-        <?php $player = $playerRecord; ?>
-        <dl class="chain-facts">
-            <div><dt>OVR</dt><dd><?= (int) $start['overall_rating'] ?> &rarr; <strong><?= (int) $final['overall_rating'] ?></strong><?php if ($totalGain > 0): ?> <span class="chain-up">+<?= $totalGain ?></span><?php endif; ?></dd></div>
-            <div><dt>Evolutions</dt><dd><?= count($steps) ?> <span class="dim">(<?= $exactCount ?> exact, <?= count($steps) - $exactCount ?> geschat)</span></dd></div>
-            <div><dt>Posities</dt><dd><?= h(implode(' / ', $final['positions'])) ?><?php if ($newPositions): ?> <span class="chain-up">nieuw: <?= h(implode(', ', $newPositions)) ?></span><?php endif; ?></dd></div>
-            <?php if (($final['playstyles'] ?? null) !== null): ?>
-                <div><dt>PlayStyles</dt><dd><?= (int) $final['playstyles'] ?> / <?= (int) $final['playstyles_plus'] ?>+
+    <?php endif; ?>
+    <?php $player = $playerRecord; ?>
+
+    <div class="chain-facts">
+        <?php if (!$steps): ?>
+            <p class="hint">Kies hieronder de eerste evolution. Daarna zie je de kaart met de upgrade en welke evolutions er nog op kunnen.</p>
+        <?php else: ?>
+            <ol class="chain-steps">
+                <?php foreach ($steps as $index => $step): ?>
+                    <?php $gain = $step['after']['overall_rating'] - $step['before']['overall_rating']; ?>
+                    <li class="<?= $step['requirements']['ok'] === false ? 'is-invalid' : '' ?>">
+                        <a class="chain-step-name" href="<?= url('/evolution_ea.php') ?>?slot=<?= (int) $step['evo']['slot_id'] ?>&amp;item=<?= rawurlencode($eaItemId) ?>#resultaat"><?= h($step['evo']['name']) ?></a>
+                        <?php if ($gain > 0): ?><span class="chain-up">+<?= $gain ?></span><?php endif; ?>
+                        <?= $step['exact'] ? '<span class="chain-exact">exact</span>' : '<span class="chain-estimate">geschat</span>' ?>
+                        <?php if ($index === 0 && !$step['exact']): ?>
+                            <a class="chain-step-action" href="<?= url('/evolution_ea.php') ?>?slot=<?= (int) $step['evo']['slot_id'] ?>&amp;item=<?= rawurlencode($eaItemId) ?>#resultaat" title="Vraag het exacte resultaat op bij EA">exact opvragen</a>
+                        <?php endif; ?>
+                        <a class="chain-step-remove" href="<?= h($chainUrl(array_slice($chainSlots, 0, $index))) ?>" title="Deze stap en alles erna weghalen" aria-label="<?= h($step['evo']['name']) ?> weghalen">&times;</a>
+                        <?php if ($step['requirements']['ok'] === false): ?>
+                            <span class="chain-warning">Voldoet hier niet aan: <?= h(implode(', ', array_column(array_filter($step['requirements']['checks'], static fn($c) => $c['ok'] === false), 'text'))) ?></span>
+                        <?php endif; ?>
+                    </li>
+                <?php endforeach; ?>
+            </ol>
+            <dl class="chain-facts-list">
+                <div><dt>Posities</dt><dd><?= h(implode(' / ', $final['positions'])) ?><?php if ($newPositions): ?> <span class="chain-up">nieuw: <?= h(implode(', ', $newPositions)) ?></span><?php endif; ?></dd></div>
+                <?php if (($final['playstyles'] ?? null) !== null): ?>
                     <?php $psGain = ((int) $final['playstyles'] + (int) $final['playstyles_plus']) - ((int) $start['playstyles'] + (int) $start['playstyles_plus']); ?>
-                    <?php if ($psGain > 0): ?><span class="chain-up">+<?= $psGain ?></span><?php endif; ?></dd></div>
-            <?php endif; ?>
+                    <div><dt>PlayStyles</dt><dd><?= (int) $final['playstyles'] ?> / <?= (int) $final['playstyles_plus'] ?>+<?php if ($psGain > 0): ?> <span class="chain-up">+<?= $psGain ?></span><?php endif; ?></dd></div>
+                <?php endif; ?>
+            </dl>
             <?php if ($exactCount < count($steps)): ?>
                 <p class="hint">Geschatte stats kunnen een paar punten afwijken; OVR klopt vrijwel altijd.</p>
             <?php endif; ?>
-        </dl>
-    </section>
+        <?php endif; ?>
+    </div>
+</section>
+
+<?php if ($steps): ?>
     <form method="post" action="<?= url('/evo_chain_plan.php') ?>" class="form-actions">
         <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
         <input type="hidden" name="item" value="<?= h($eaItemId) ?>">

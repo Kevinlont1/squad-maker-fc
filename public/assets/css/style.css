@@ -638,38 +638,9 @@ a.plan-stat:hover { border-color: var(--border-strong); transform: translateY(-2
 
 /* ---- evo-chain -------------------------------------------------------- */
 
-.chain { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin: 18px 0; }
-.chain-card {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 170px;
-    max-width: 240px;
-    padding: 12px 14px;
-    background: var(--panel);
-    border: 1px solid var(--evo-soft);
-    border-color: rgba(168, 85, 247, 0.45);
-    border-radius: var(--radius-sm);
-    box-shadow: var(--shadow);
-}
-.chain-card.is-start { border-color: var(--border); min-width: 110px; }
-.chain-card.is-invalid { border-color: var(--danger); }
-.chain-label { font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
 .chain-exact { color: var(--ea-text); }
 .chain-estimate { color: var(--warn); }
-.chain-name { font-weight: 700; color: var(--text); text-decoration: none; line-height: 1.25; }
-.chain-name:hover { color: var(--evo-text); }
-.chain-ovr { font-family: var(--font-display); font-size: 2rem; font-weight: 800; line-height: 1; color: var(--gold); }
-.chain-ovr small { font-size: 0.95rem; color: var(--accent); margin-left: 4px; }
-.chain-pos { font-size: 0.78rem; color: var(--text-dim); }
-.chain-stats { display: flex; flex-wrap: wrap; gap: 3px 8px; font-size: 0.72rem; color: var(--text-faint); }
-.chain-stats .is-up { color: var(--text); }
-.chain-stats small { color: var(--accent); margin-left: 1px; }
-.chain-warning { margin: 4px 0 0; font-size: 0.75rem; color: var(--danger-text); }
-.chain-actions { display: flex; gap: 10px; margin-top: auto; padding-top: 6px; font-size: 0.75rem; }
-.chain-actions a { color: var(--text-dim); }
-.chain-actions a:hover { color: var(--text); }
-.chain-arrow { align-self: center; color: var(--text-faint); font-size: 1.3rem; }
+.chain-warning { font-size: 0.75rem; color: var(--danger-text); }
 /* voor/na-weergave met de spelerskaarten */
 .chain-showcase {
     display: flex;
@@ -695,8 +666,48 @@ a.plan-stat:hover { border-color: var(--border-strong); transform: translateY(-2
 .chain-showcase-arrow b { font-size: 1.8rem; line-height: 1; }
 .chain-showcase-arrow small { font-size: 0.75rem; }
 .fut-stats dd small { font-family: var(--font-body); font-size: 0.6rem; font-weight: 700; margin-left: 2px; opacity: 0.9; vertical-align: super; }
-.chain-facts { flex: 1; min-width: 220px; margin: 0; display: flex; flex-direction: column; gap: 10px; }
-.chain-facts div { display: flex; flex-direction: column; gap: 2px; }
+.chain-facts { flex: 1; min-width: 240px; margin: 0; display: flex; flex-direction: column; gap: 14px; }
+.chain-facts > .hint { margin: 0; }
+.chain-showcase-card.is-current .fut-card { width: 220px; opacity: 1; filter: none; }
+.chain-steps { list-style: none; counter-reset: step; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.chain-steps li {
+    counter-increment: step;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 8px 10px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+.chain-steps li::before {
+    content: counter(step);
+    display: grid; place-items: center;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: var(--evo-soft);
+    color: var(--evo-text);
+    font-size: 0.75rem; font-weight: 700;
+}
+.chain-steps li.is-invalid { border-color: var(--danger); }
+.chain-step-name { font-weight: 700; color: var(--text); text-decoration: none; }
+.chain-step-name:hover { color: var(--evo-text); }
+.chain-steps .chain-exact, .chain-steps .chain-estimate { font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+.chain-step-action { font-size: 0.78rem; color: var(--text-dim); }
+.chain-step-remove {
+    margin-left: auto;
+    display: grid; place-items: center;
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    color: var(--text-dim);
+    text-decoration: none;
+    border: 1px solid var(--border-strong);
+}
+.chain-step-remove:hover { color: #fff; background: var(--danger); border-color: var(--danger); }
+.chain-steps .chain-warning { flex-basis: 100%; margin: 0; }
+.chain-facts-list { margin: 0; display: flex; flex-wrap: wrap; gap: 10px 24px; }
+.chain-facts-list div { display: flex; flex-direction: column; gap: 2px; }
 .chain-facts dt { font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
 .chain-facts dd { margin: 0; font-size: 0.95rem; color: var(--text); }
 .chain-facts strong { font-family: var(--font-display); font-size: 1.3rem; color: var(--gold); }
@@ -715,10 +726,6 @@ a.plan-stat:hover { border-color: var(--border-strong); transform: translateY(-2
 .chain-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .chain-cta .hint { margin: 0; }
 .evo-live-player .btn-small { margin-left: auto; margin-top: 0; }
-@media (max-width: 640px) {
-    .chain-arrow { transform: rotate(90deg); width: 100%; text-align: center; }
-    .chain-card { max-width: none; width: 100%; }
-}
 
 /* ---- evo's afvinken als "al gedaan" ----------------------------------- */
 
