@@ -21,6 +21,23 @@ foreach ($groups as $group) {
 }
 $categories = array_values(array_unique(array_filter(array_column($groups, 'category'))));
 
+// Tabbladen in dezelfde volgorde en met dezelfde namen als in EA. EA noemt de FC-objectives in de
+// data "FC Hub"; op het scherm heten ze "FC Objectives". Onbekende categorieën komen achteraan.
+const OBJECTIVE_TAB_LABELS = ['FC Hub' => 'FC Objectives'];
+$tabOrder = ['FC Hub', 'Foundations', 'Seasonal', 'Campaigns', 'Milestones', 'Mastery', 'FC Pro'];
+$tabs = array_values(array_unique([...array_intersect($tabOrder, $categories), ...array_diff($categories, $tabOrder)]));
+$claimableByCategory = [];
+$openByCategory = [];
+foreach ($groups as $group) {
+    $category = (string) $group['category'];
+    $claimableByCategory[$category] = ($claimableByCategory[$category] ?? 0)
+        + count(array_filter($group['tasks'], static fn($t) => $t['status'] === 'claimable'));
+    if (in_array($group['status'], ['claimable', 'in_progress', 'not_started', 'upcoming'], true)) {
+        $openByCategory[$category] = ($openByCategory[$category] ?? 0) + 1;
+    }
+}
+$categoryLabel = static fn(?string $category): string => OBJECTIVE_TAB_LABELS[(string) $category] ?? (string) $category;
+
 // Taken met eisen aan je basis (bv. "min. 3 players from France") krijgen een knop naar een opstelling die eraan voldoet.
 $allPlayers = PlayerRepository::all();
 $requirementParser = new ObjectiveRequirements($allPlayers);
@@ -80,8 +97,20 @@ require __DIR__ . '/partials/header.php';
 <?php if (!$scannedAt): ?>
     <p class="empty-state">Nog geen objectives uit EA. <a href="<?= url('/club.php') ?>">Scan je club</a> om je objectives en voortgang hier te zien.</p>
 <?php else: ?>
+    <nav class="obj-tabs" role="tablist" aria-label="Categorie">
+        <button type="button" role="tab" class="obj-tab" data-tab="" aria-selected="true">Alles</button>
+        <button type="button" role="tab" class="obj-tab" data-tab="season" aria-selected="false">FC Season</button>
+        <?php foreach ($tabs as $tab): ?>
+            <button type="button" role="tab" class="obj-tab" data-tab="<?= h($tab) ?>" aria-selected="false"
+                    title="<?= (int) ($openByCategory[$tab] ?? 0) ?> open<?= !empty($claimableByCategory[$tab]) ? ', ' . (int) $claimableByCategory[$tab] . ' klaar om te claimen' : '' ?>">
+                <?= h($categoryLabel($tab)) ?>
+                <?php if (!empty($claimableByCategory[$tab])): ?><span class="obj-tab-count"><?= (int) $claimableByCategory[$tab] ?></span><?php endif; ?>
+            </button>
+        <?php endforeach; ?>
+    </nav>
+
     <?php if ($season): ?>
-        <section class="season-card">
+        <section class="season-card" id="season-card">
             <div>
                 <strong><?= h($season['title']) ?></strong>
                 <div class="dim">
@@ -93,8 +122,9 @@ require __DIR__ . '/partials/header.php';
             <?php if (!empty($season['ends_at'])): ?><span class="dim"><?= h(until_text($season['ends_at'])) ?></span><?php endif; ?>
         </section>
     <?php endif; ?>
+    <p class="hint" id="season-note" hidden>Van het seizoen leest de scan je XP en level. De beloningen per level staan alleen in EA zelf.</p>
 
-    <div class="plan-summary">
+    <div class="plan-summary" id="obj-summary">
         <div class="plan-stat plan-new"><strong><?= $counts['claimable'] ?></strong><span>klaar om te claimen</span></div>
         <div class="plan-stat plan-changed"><strong><?= $counts['in_progress'] ?></strong><span>bezig</span></div>
         <div class="plan-stat"><strong><?= $counts['not_started'] + $counts['upcoming'] ?></strong><span>nog niet begonnen</span></div>
@@ -111,10 +141,7 @@ require __DIR__ . '/partials/header.php';
             <option value="claimed">Afgerond</option>
             <option value="">Alles</option>
         </select>
-        <select id="obj-category" aria-label="Categorie">
-            <option value="">Alle categorieën</option>
-            <?php foreach ($categories as $category): ?><option value="<?= h($category) ?>"><?= h($category) ?></option><?php endforeach; ?>
-        </select>
+        <input type="hidden" id="obj-category" value="">
         <input type="search" id="obj-text" placeholder="Zoek in titels en taken" aria-label="Zoeken">
         <span class="hint" id="obj-count"></span>
     </div>
@@ -130,7 +157,7 @@ require __DIR__ . '/partials/header.php';
                 <?= $group['status'] === 'claimable' ? 'open' : '' ?>>
                 <summary>
                     <span class="evo-card-title"><?= h($group['title']) ?></span>
-                    <span class="badge"><?= h($group['category']) ?></span>
+                    <span class="badge"><?= h($categoryLabel($group['category'])) ?></span>
                     <span class="change-chip <?= $tone ?>"><?= h($label) ?></span>
                     <span class="evo-card-meta">
                         <?php if ($group['ends_at'] && !in_array($group['status'], ['claimed', 'expired'], true)): ?><?= h(until_text($group['ends_at'])) ?> &middot; <?php endif; ?>
@@ -321,23 +348,45 @@ require __DIR__ . '/partials/header.php';
         const cards = [...document.querySelectorAll('.objective-card')];
         const open = ['claimable', 'in_progress', 'not_started', 'upcoming'];
 
+        const tabs = [...document.querySelectorAll('.obj-tab')];
+        const seasonCard = document.getElementById('season-card');
+        const seasonNote = document.getElementById('season-note');
+        const filterBar = status.closest('.filter-bar');
+
         function apply() {
             const q = text.value.trim().toLowerCase();
+            const isSeason = category.value === 'season';
             let visible = 0;
             cards.forEach((card) => {
                 const s = card.dataset.status;
-                const show = (status.value === '' || (status.value === 'open' ? open.includes(s) : s === status.value))
+                const show = !isSeason
+                    && (status.value === '' || (status.value === 'open' ? open.includes(s) : s === status.value))
                     && (!category.value || card.dataset.category === category.value)
                     && (!q || card.dataset.search.includes(q));
                 card.hidden = !show;
                 if (show) visible++;
             });
+            if (seasonCard) seasonCard.hidden = !(category.value === '' || isSeason);
+            seasonNote.hidden = !isSeason;
+            filterBar.hidden = isSeason;
+            document.getElementById('obj-summary').hidden = isSeason;
             count.textContent = `${visible} van ${cards.length}`;
-            none.hidden = visible > 0;
+            none.hidden = visible > 0 || isSeason;
         }
 
-        [status, category, text].forEach((el) => el.addEventListener('input', apply));
-        apply();
+        function selectTab(value) {
+            const tab = tabs.find((t) => t.dataset.tab === value) || tabs[0];
+            tabs.forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+            category.value = tab.dataset.tab;
+            apply();
+        }
+        tabs.forEach((tab) => tab.addEventListener('click', () => {
+            selectTab(tab.dataset.tab);
+            history.replaceState(null, '', tab.dataset.tab ? '#' + encodeURIComponent(tab.dataset.tab) : location.pathname + location.search);
+        }));
+
+        [status, text].forEach((el) => el.addEventListener('input', apply));
+        selectTab(decodeURIComponent(location.hash.slice(1)));
     })();
     </script>
 <?php endif; ?>
