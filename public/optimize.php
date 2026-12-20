@@ -61,6 +61,27 @@ $restrictions['min_ovr'] = max(0, min(99, (int) ($_GET['min_ovr'] ?? 0)));
 $restrictions['no_loans'] = !empty($_GET['no_loans']);
 $hasRestrictions = (bool) array_filter($restrictions);
 
+// Objective-eisen: minimaal zoveel spelers van een land/competitie/club in de basis,
+// bv. "min. 3 spelers uit France" (req[]=nation|France|3). Komen o.a. van de objectives-pagina.
+$requirements = [];
+$requirementInput = (array) ($_GET['req'] ?? []);
+if (trim((string) ($_GET['req_new'] ?? '')) !== '') {
+    $requirementInput[] = $_GET['req_new'] . '|' . (int) ($_GET['req_new_min'] ?? 1);
+}
+foreach ($requirementInput as $raw) {
+    [$field, $value, $min] = array_pad(explode('|', (string) $raw, 3), 3, '');
+    if (isset($restrictionFields[$field], $restrictionOptions[$field][$value])) {
+        $requirements[$field . '|' . $value] = ['field' => $field, 'value' => (string) $value, 'min' => max(1, min(11, (int) $min))];
+    }
+}
+$requirements = array_values($requirements);
+$requirementParam = static fn(array $list): array => array_map(static fn($r) => $r['field'] . '|' . $r['value'] . '|' . $r['min'], $list);
+$objectiveLabel = mb_substr(trim((string) ($_GET['obj'] ?? '')), 0, 300);
+$requirementLabel = static function (array $r): string {
+    $what = ['club' => 'van club ', 'league' => 'uit de ', 'nation' => 'uit '][$r['field']] . $r['value'];
+    return 'min. ' . $r['min'] . ' ' . ($r['min'] === 1 ? 'speler' : 'spelers') . ' ' . $what;
+};
+
 $matchesRestrictions = static function (array $player) use ($restrictions): bool {
     foreach (['nation', 'league', 'club'] as $field) {
         if ($restrictions[$field] !== '' && trim((string) ($player[$field] ?? '')) !== $restrictions[$field]) {
@@ -92,12 +113,14 @@ foreach ($players as $player) {
 }
 
 /** Link naar deze pagina met dezelfde instellingen, maar andere vaste/uitgesloten spelers (en vaste posities). */
-$linkWith = static function (array $in, array $out, ?array $pos = null) use ($formationParam, $defendersParam, $chemTarget, $wantAi, $pinned, $restrictions): string {
+$linkWith = static function (array $in, array $out, ?array $pos = null, ?array $reqs = null)
+    use ($formationParam, $defendersParam, $chemTarget, $wantAi, $pinned, $restrictions, $requirements, $requirementParam, $objectiveLabel): string {
     $in = array_values(array_unique($in));
     $query = ['formation' => $formationParam, 'defenders' => $defendersParam, 'chem' => $chemTarget, 'picked' => 1,
         'in' => $in, 'out' => array_values(array_unique($out)),
-        'pos' => array_intersect_key($pos ?? $pinned, array_flip($in))]
-        + array_filter($restrictions);
+        'pos' => array_intersect_key($pos ?? $pinned, array_flip($in)),
+        'req' => $requirementParam($reqs ?? $requirements)]
+        + array_filter($restrictions) + array_filter(['obj' => $objectiveLabel]);
     if ($wantAi) {
         $query['ai'] = 1;
     }
@@ -120,12 +143,12 @@ if ($players) {
             if ($defendersParam !== '') {
                 $candidateFormations = Formations::filterByDefenderCount($formations, (int) $defendersParam);
             }
-            $result = $chemTarget > 0
-                ? ChemistryOptimizer::bestFormation($pool, $candidateFormations, $chemTarget, $manager)
+            $result = $chemTarget > 0 || $requirements
+                ? ChemistryOptimizer::bestFormation($pool, $candidateFormations, $chemTarget, $manager, $requirements)
                 : Optimizer::bestFormation($pool, $candidateFormations);
         } else {
-            $result = $chemTarget > 0
-                ? ChemistryOptimizer::bestLineup($pool, $formations[$formationParam], $chemTarget, $manager)
+            $result = $chemTarget > 0 || $requirements
+                ? ChemistryOptimizer::bestLineup($pool, $formations[$formationParam], $chemTarget, $manager, $requirements)
                 : Optimizer::bestLineup($pool, $formations[$formationParam]);
             $result['formation'] = $formationParam;
         }
@@ -236,6 +259,42 @@ require __DIR__ . '/partials/header.php';
                     Geen leenspelers
                 </label>
             </div>
+
+            <div class="requirements-block" id="eisen">
+                <h4>Eisen voor een objective</h4>
+                <p class="hint">Minimaal zoveel spelers van een land, competitie of club in je basis, bv. "Win 3 matches with min. 3 Liga BBVA MX players".
+                    Vanaf de <a href="<?= url('/objectives.php') ?>">objectives</a> worden ze automatisch ingevuld.</p>
+                <?php if ($objectiveLabel !== ''): ?><input type="hidden" name="obj" value="<?= h($objectiveLabel) ?>"><?php endif; ?>
+                <?php if ($requirements): ?>
+                    <div class="requirement-chips">
+                        <?php foreach ($requirements as $index => $requirement): ?>
+                            <input type="hidden" name="req[]" value="<?= h($requirementParam([$requirement])[0]) ?>">
+                            <span class="requirement-chip"><?= h($requirementLabel($requirement)) ?>
+                                <a href="<?= h($linkWith($mustIds, $outIds, null, array_values(array_diff_key($requirements, [$index => true])))) ?>" title="Eis weghalen" aria-label="Eis weghalen">&times;</a></span>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+                <div class="restrictions-fields">
+                    <label class="field field-narrow">
+                        Minimaal
+                        <input type="number" name="req_new_min" min="1" max="11" value="1">
+                    </label>
+                    <label class="field">
+                        spelers van
+                        <select name="req_new">
+                            <option value="">Kies land, competitie of club</option>
+                            <?php foreach ($restrictionFields as $field => $label): ?>
+                                <optgroup label="<?= h($label) ?>">
+                                    <?php foreach ($restrictionOptions[$field] as $value => $count): ?>
+                                        <option value="<?= h($field . '|' . $value) ?>"><?= h((string) $value) ?> (<?= $count ?>)</option>
+                                    <?php endforeach; ?>
+                                </optgroup>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <button type="submit" class="btn btn-small">Eis toevoegen</button>
+                </div>
+            </div>
         </div>
 
         <div class="picker" id="picker">
@@ -304,7 +363,22 @@ require __DIR__ . '/partials/header.php';
 <?php elseif ($result): ?>
 
     <div class="result-summary" id="resultaat">
+        <?php if ($objectiveLabel !== ''): ?>
+            <p class="objective-for"><span class="badge badge-evo">Objective</span> <?= h($objectiveLabel) ?></p>
+        <?php endif; ?>
         <h2>Formatie: <?= h($result['formation']) ?></h2>
+        <?php if ($requirements): ?>
+            <?php $requirementStatus = $result['requirements'] ?? []; ?>
+            <div class="requirement-chips is-result">
+                <?php foreach ($requirementStatus as $requirement): ?>
+                    <?php $met = $requirement['count'] >= $requirement['min']; ?>
+                    <span class="requirement-chip <?= $met ? 'is-met' : 'is-missing' ?>"><?= $met ? '&#10003;' : '&#10007;' ?> <?= h($requirementLabel($requirement)) ?> (<?= (int) $requirement['count'] ?>/<?= (int) $requirement['min'] ?>)</span>
+                <?php endforeach; ?>
+            </div>
+            <?php if (($result['requirements_shortfall'] ?? 0) > 0): ?>
+                <p class="warning-text">Niet aan alle eisen te voldoen met je club<?= $hasRestrictions || $outIds ? ' (met deze restricties en uitgesloten spelers)' : '' ?>. Dit komt er het dichtst bij.</p>
+            <?php endif; ?>
+        <?php endif; ?>
         <div class="team-stats">
             <div class="team-stat is-rating" title="EA-rating van je 11 basisspelers plus de 7 sterkste spelers op de bank als wissels (zo rekent EA). Alleen de basis: <?= (int) $teamStats['rating_xi'] ?>.">
                 <span>Rating</span><b><?= (int) $teamStats['rating'] ?></b>

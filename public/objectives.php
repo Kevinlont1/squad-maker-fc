@@ -21,6 +21,42 @@ foreach ($groups as $group) {
 }
 $categories = array_values(array_unique(array_filter(array_column($groups, 'category'))));
 
+// Taken met eisen aan je basis (bv. "min. 3 players from France") krijgen een knop naar een opstelling die eraan voldoet.
+$allPlayers = PlayerRepository::all();
+$requirementParser = new ObjectiveRequirements($allPlayers);
+$isSbcTask = static fn(array $task): bool => (bool) preg_match('/squad building|\bSBC\b|crafting|upgrade/i', $task['title'] . ' ' . $task['description']);
+
+// Kaarten voor de SBC-teller (geen leenspelers: die kun je niet inleveren). Stats zonder eigen geplande evo's.
+$activeSquadIds = [];
+foreach (EaDataRepository::squads() as $squad) {
+    if (!empty($squad['is_active'])) {
+        foreach ($squad['starters'] as $starter) {
+            if (!empty($starter['ea_item_id'])) {
+                $activeSquadIds[(string) $starter['ea_item_id']] = true;
+            }
+        }
+        foreach ($squad['subs'] as $sub) {
+            $activeSquadIds[(string) $sub] = true;
+        }
+    }
+}
+$sbcCards = [];
+foreach ($allPlayers as $player) {
+    if (!empty($player['is_loan'])) {
+        continue;
+    }
+    $style = CardStyle::for($player);
+    $ovr = (int) ($player['base']['overall_rating'] ?? $player['overall_rating']);
+    $sbcCards[] = [
+        'r' => $ovr,
+        'q' => $ovr >= 75 ? 'gold' : ($ovr >= 65 ? 'silver' : 'bronze'),
+        'rare' => (int) ($player['card_rarity'] ?? -1) === 1,
+        'special' => in_array($style['key'], ['special', 'icon', 'hero', 'evo'], true),
+        'squad' => isset($activeSquadIds[(string) ($player['ea_item_id'] ?? '')]),
+        'starter' => !empty($player['always_starter']),
+    ];
+}
+
 $pageTitle = 'Objectives';
 require __DIR__ . '/partials/header.php';
 ?>
@@ -51,6 +87,7 @@ require __DIR__ . '/partials/header.php';
     <p class="hint">Uit je laatste club-import (<?= h(time_ago($scannedAt)) ?>). <a href="<?= url('/club.php') ?>">Opnieuw scannen</a> voor de actuele stand.</p>
 
     <div class="filter-bar">
+        <button type="button" class="btn btn-small" data-sbc-open data-sbc-title="SBC-teller" data-sbc-needed="">SBC-teller</button>
         <select id="obj-status" aria-label="Status">
             <option value="open">Open (te claimen, bezig, niet begonnen)</option>
             <option value="claimable">Klaar om te claimen</option>
@@ -91,9 +128,33 @@ require __DIR__ . '/partials/header.php';
                         <?php foreach ($group['tasks'] as $task): ?>
                             <li class="task task-<?= h($task['status']) ?>">
                                 <span class="task-icon"><?= TASK_ICON[$task['status']] ?? '&#9675;' ?></span>
+                                <?php
+                                $parsed = $requirementParser->parse((string) $task['description']);
+                                $open = !in_array($task['status'], ['claimed', 'claimable'], true);
+                                $needed = max(0, (int) $task['target'] - (int) $task['progress']);
+                                ?>
                                 <span class="task-text">
                                     <strong><?= h($task['title']) ?></strong>
                                     <?php if ($task['description'] && $task['description'] !== $task['title']): ?><small><?= h($task['description']) ?></small><?php endif; ?>
+                                    <?php if ($open && ($parsed['requirements'] || $isSbcTask($task))): ?>
+                                        <span class="task-actions">
+                                            <?php if ($parsed['requirements']): ?>
+                                                <?php foreach ($parsed['requirements'] as $requirement): ?><span class="requirement-chip"><?= h($requirement['text']) ?></span><?php endforeach; ?>
+                                                <?php
+                                                $query = http_build_query([
+                                                    'picked' => 1,
+                                                    'req' => array_map(static fn($r) => $r['field'] . '|' . $r['value'] . '|' . $r['min'], $parsed['requirements']),
+                                                    'obj' => $group['title'] . ': ' . $task['description'],
+                                                ]);
+                                                ?>
+                                                <a class="btn btn-small" href="<?= url('/optimize.php') ?>?<?= h($query) ?>#resultaat">Opstelling hiervoor &rarr;</a>
+                                            <?php endif; ?>
+                                            <?php if ($isSbcTask($task)): ?>
+                                                <button type="button" class="btn btn-small" data-sbc-open data-sbc-title="<?= h($task['description'] ?: $task['title']) ?>" data-sbc-needed="<?= $needed ?>">Hoe vaak kan ik dit?</button>
+                                            <?php endif; ?>
+                                            <?php foreach ($parsed['unsupported'] as $note): ?><span class="dim">Niet te controleren: <?= h($note) ?></span><?php endforeach; ?>
+                                        </span>
+                                    <?php endif; ?>
                                 </span>
                                 <span class="task-progress"><?= (int) $task['progress'] ?>/<?= (int) $task['target'] ?></span>
                             </li>
@@ -104,6 +165,133 @@ require __DIR__ . '/partials/header.php';
         <?php endforeach; ?>
     </div>
     <p class="empty-state" id="obj-none" hidden>Geen objectives in deze selectie.</p>
+
+    <dialog class="player-modal sbc-modal" id="sbc-modal" aria-labelledby="sbc-title">
+        <button type="button" class="modal-close" data-close aria-label="Sluiten">&times;</button>
+        <form class="sbc-body" method="dialog" id="sbc-form">
+            <h2 id="sbc-title">SBC-teller</h2>
+            <p class="hint" id="sbc-subtitle">Hoe vaak kun je een SBC doen met de spelers uit je club? Vul de eisen van de SBC in.</p>
+            <div class="sbc-fields">
+                <label class="field field-narrow">Spelers per SBC<input type="number" name="per" min="1" max="11" value="11"></label>
+                <label class="field field-narrow">Min. OVR<input type="number" name="min" min="40" max="99" placeholder="—"></label>
+                <label class="field field-narrow">Max. OVR<input type="number" name="max" min="40" max="99" placeholder="—"></label>
+                <label class="field">Kwaliteit
+                    <select name="quality">
+                        <option value="">Alle</option>
+                        <option value="bronze">Brons (t/m 64)</option>
+                        <option value="silver">Zilver (65–74)</option>
+                        <option value="gold">Goud (75+)</option>
+                    </select>
+                </label>
+                <label class="field">Zeldzaamheid
+                    <select name="rarity">
+                        <option value="">Alle</option>
+                        <option value="common">Alleen common</option>
+                        <option value="rare">Alleen rare</option>
+                    </select>
+                </label>
+                <label class="field field-narrow">Min. teamrating<input type="number" name="team" min="40" max="99" placeholder="—"></label>
+                <label class="field field-narrow">Nog nodig<input type="number" name="needed" min="0" placeholder="—"></label>
+            </div>
+            <div class="sbc-checks">
+                <label class="field-checkbox"><input type="checkbox" name="special"> Speciale kaarten meenemen (TOTW, promo's, Icons, Heroes, evo's)</label>
+                <label class="field-checkbox"><input type="checkbox" name="squad" checked> Spelers uit je actieve squad bewaren</label>
+                <label class="field-checkbox"><input type="checkbox" name="starter" checked> &starf;-spelers (altijd in de basis) bewaren</label>
+            </div>
+            <div class="sbc-result" aria-live="polite">
+                <div class="sbc-count"><b id="sbc-count">0</b><span>keer</span></div>
+                <div class="sbc-explain">
+                    <p id="sbc-line"></p>
+                    <p id="sbc-needed-line"></p>
+                </div>
+            </div>
+            <p class="hint">Telt de spelers in je club uit de laatste scan (zonder leenspelers). Je SBC-opslag en dubbele spelers zitten er niet in,
+                en EA kan nog extra eisen hebben (bv. untradeable of een bepaald land).</p>
+        </form>
+    </dialog>
+    <script>
+    (function () {
+        const cards = <?= json_encode($sbcCards) ?>;
+        const dialog = document.getElementById('sbc-modal');
+        const form = document.getElementById('sbc-form');
+        if (!dialog || typeof dialog.showModal !== 'function') return;
+        const num = (name) => { const v = parseInt(form.elements[name].value, 10); return Number.isNaN(v) ? null : v; };
+
+        // Teamrating zoals EA die berekent: gemiddelde plus correctie voor spelers boven het gemiddelde.
+        function teamRating(ratings) {
+            const sum = ratings.reduce((a, b) => a + b, 0);
+            const avg = sum / ratings.length;
+            const correction = ratings.reduce((a, r) => a + Math.max(0, r - avg), 0);
+            return Math.floor(Math.round(sum + correction) / ratings.length);
+        }
+
+        // Kun je k squads van 'per' spelers maken die elk de minimale teamrating halen?
+        // Neem de sterkste per*k spelers en verdeel ze om en om (slang), zodat de squads gelijk opgaan.
+        function feasible(ratings, per, k, minTeam) {
+            const used = ratings.slice(0, per * k);
+            const squads = Array.from({ length: k }, () => []);
+            used.forEach((r, i) => {
+                const round = Math.floor(i / k);
+                const pos = round % 2 === 0 ? i % k : k - 1 - (i % k);
+                squads[pos].push(r);
+            });
+            return squads.every((squad) => teamRating(squad) >= minTeam);
+        }
+
+        function update() {
+            const per = Math.max(1, num('per') || 11);
+            const min = num('min'), max = num('max'), team = num('team'), needed = num('needed');
+            const quality = form.elements.quality.value, rarity = form.elements.rarity.value;
+            const eligible = cards.filter((c) =>
+                (min === null || c.r >= min) && (max === null || c.r <= max)
+                && (!quality || c.q === quality)
+                && (!rarity || (rarity === 'rare' ? c.rare : !c.rare))
+                && (form.elements.special.checked || !c.special)
+                && !(form.elements.squad.checked && c.squad)
+                && !(form.elements.starter.checked && c.starter));
+            const ratings = eligible.map((c) => c.r).sort((a, b) => b - a);
+
+            let times = Math.floor(ratings.length / per);
+            if (team !== null && times > 0) {
+                let lo = 0, hi = times;
+                while (lo < hi) {
+                    const mid = Math.ceil((lo + hi) / 2);
+                    if (feasible(ratings, per, mid, team)) lo = mid; else hi = mid - 1;
+                }
+                times = lo;
+            }
+            document.getElementById('sbc-count').textContent = times;
+            document.getElementById('sbc-line').textContent = `${ratings.length} spelers voldoen aan de filters` +
+                (team !== null ? `; met een teamrating van minimaal ${team} kun je ${times} squad${times === 1 ? '' : 's'} van ${per} maken.` : ` (${per} per SBC).`);
+            const neededLine = document.getElementById('sbc-needed-line');
+            neededLine.className = '';
+            if (needed === null || needed === 0) {
+                neededLine.textContent = needed === 0 ? 'Deze objective is al gehaald.' : '';
+            } else if (times >= needed) {
+                neededLine.textContent = `Genoeg: je hebt er ${needed} nodig.`;
+                neededLine.className = 'is-ok';
+            } else {
+                const short = (needed - times) * per;
+                neededLine.textContent = `Je hebt er ${needed} nodig: nog ${needed - times} te weinig (ongeveer ${short} spelers extra).`;
+                neededLine.className = 'is-short';
+            }
+        }
+
+        document.querySelectorAll('[data-sbc-open]').forEach((button) => {
+            button.addEventListener('click', (event) => {
+                event.preventDefault();
+                document.getElementById('sbc-title').textContent = button.dataset.sbcTitle || 'SBC-teller';
+                form.elements.needed.value = button.dataset.sbcNeeded || '';
+                update();
+                dialog.showModal();
+            });
+        });
+        form.addEventListener('input', update);
+        dialog.addEventListener('click', (event) => {
+            if (event.target === dialog || event.target.closest('[data-close]')) dialog.close();
+        });
+    })();
+    </script>
 
     <script>
     (function () {

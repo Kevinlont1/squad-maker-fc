@@ -42,17 +42,34 @@ final class ChemistryOptimizer
     private array $slots;
     private int $target;
     private ?array $manager;
+    /** @var array<int, array{field: string, value: string, min: int}> minimaal zoveel spelers van een club/competitie/land */
+    private array $requirements;
+    /** @var array<int, int[]> speler-index => indexen van de eisen waar hij aan voldoet */
+    private array $reqMatch = [];
 
-    private function __construct(array $players, array $slots, int $target, ?array $manager)
+    private function __construct(array $players, array $slots, int $target, ?array $manager, array $requirements = [])
     {
         $this->players = array_values($players);
+        $this->requirements = array_values($requirements);
         foreach ($this->players as $i => $player) {
             $this->players[$i]['_idx'] = $i;
             $this->meta[$i] = Chemistry::meta($player);
+            foreach ($this->requirements as $r => $requirement) {
+                if (self::matches($player, $requirement)) {
+                    $this->reqMatch[$i][] = $r;
+                }
+            }
         }
         $this->slots = array_values($slots);
         $this->target = $target;
         $this->manager = $manager;
+    }
+
+    /** Voldoet een speler aan een eis (bv. club = "Arsenal")? */
+    public static function matches(array $player, array $requirement): bool
+    {
+        $norm = static fn($v) => mb_strtolower(str_replace(['’', '‘'], "'", trim((string) $v)));
+        return $norm($player[$requirement['field']] ?? '') === $norm($requirement['value']);
     }
 
     /**
@@ -60,9 +77,9 @@ final class ChemistryOptimizer
      *
      * @throws InvalidArgumentException net als Optimizer::bestLineup()
      */
-    public static function bestLineup(array $players, array $slots, int $minChemistry, ?array $manager = null): array
+    public static function bestLineup(array $players, array $slots, int $minChemistry, ?array $manager = null, array $requirements = []): array
     {
-        $optimizer = new self($players, $slots, $minChemistry, $manager);
+        $optimizer = new self($players, $slots, $minChemistry, $manager, $requirements);
         return $optimizer->search(Optimizer::bestLineup($optimizer->players, $slots));
     }
 
@@ -70,13 +87,13 @@ final class ChemistryOptimizer
      * Beste formatie met minimaal deze chemistry. Voor snelheid wordt de chemistry-zoektocht
      * alleen gedaan voor de formaties die zonder chemistry het sterkst zijn.
      */
-    public static function bestFormation(array $players, array $formations, int $minChemistry, ?array $manager = null, int $formationsToSearch = 4): array
+    public static function bestFormation(array $players, array $formations, int $minChemistry, ?array $manager = null, array $requirements = [], int $formationsToSearch = 4): array
     {
         $bases = [];
         $skipped = [];
         foreach ($formations as $name => $slots) {
             try {
-                $optimizer = new self($players, $slots, $minChemistry, $manager);
+                $optimizer = new self($players, $slots, $minChemistry, $manager, $requirements);
                 $bases[$name] = [$optimizer, Optimizer::bestLineup($optimizer->players, $slots)];
             } catch (InvalidArgumentException $e) {
                 $skipped[$name] = $e->getMessage();
@@ -91,7 +108,7 @@ final class ChemistryOptimizer
         foreach (array_slice($bases, 0, $formationsToSearch, true) as $name => [$optimizer, $base]) {
             $result = $optimizer->search($base);
             $result['formation'] = $name;
-            $asState = static fn(array $r) => ['chemistry' => $r['chemistry'], 'score' => $r['total_score']];
+            $asState = static fn(array $r) => ['chemistry' => $r['chemistry'], 'score' => $r['total_score'], 'shortfall' => $r['requirements_shortfall']];
             if ($best === null || self::better($asState($result), $asState($best), $minChemistry)) {
                 $best = $result;
             }
@@ -104,14 +121,39 @@ final class ChemistryOptimizer
     {
         $baseLineup = $this->lineupFrom($base);
         $best = $this->evaluate($baseLineup);
-        if ($best['chemistry'] >= $this->target) {
+        if ($best['chemistry'] >= $this->target && $best['shortfall'] === 0) {
             return $this->result($best);
         }
 
         $pool = $this->pool();
         $starts = [Chemistry::counts($this->entries($baseLineup), $this->manager)];
-        foreach ($this->seeds($pool) as $seed) {
-            $starts[] = $seed;
+
+        // Objective-eisen (bv. min. 3 spelers uit Frankrijk): eerst opstellingen die eraan voldoen,
+        // met een zo klein mogelijke bonus voor spelers die meetellen.
+        if ($this->requirements) {
+            foreach ([6.0, 15.0, 40.0, 100.0] as $lambda) {
+                $bonus = fn(array $player, string $position): float => $lambda * count($this->reqMatch[$player['_idx']] ?? []);
+                try {
+                    $lineup = $this->lineupFrom(Optimizer::bestLineup($pool, $this->slots, $bonus));
+                } catch (InvalidArgumentException) {
+                    continue;
+                }
+                $candidate = $this->evaluate($lineup);
+                if (self::better($candidate, $best, $this->target)) {
+                    $best = $candidate;
+                }
+                $starts[] = Chemistry::counts($this->entries($lineup), $this->manager);
+                if ($candidate['shortfall'] === 0) {
+                    break;
+                }
+            }
+        }
+        if ($this->target > 0) {
+            foreach ($this->seeds($pool) as $seed) {
+                $starts[] = $seed;
+            }
+        } else {
+            $starts = [];   // chemistry telt niet: alleen de eisen, dat deed de stap hierboven al
         }
 
         $seen = [];
@@ -121,11 +163,12 @@ final class ChemistryOptimizer
                 $members = [];
                 for ($round = 0; $round < self::ROUNDS; $round++) {
                     $bonus = function (array $player, string $position) use ($counts, $members, $lambda): float {
-                        if (!in_array($position, $player['positions'], true)) {
-                            return 0.0;
-                        }
                         $i = $player['_idx'];
-                        return $lambda * Chemistry::playerChem($this->meta[$i], $counts, isset($members[$i]) ? 0 : 1);
+                        $requirementBonus = 15.0 * count($this->reqMatch[$i] ?? []);
+                        if (!in_array($position, $player['positions'], true)) {
+                            return $requirementBonus;
+                        }
+                        return $requirementBonus + $lambda * Chemistry::playerChem($this->meta[$i], $counts, isset($members[$i]) ? 0 : 1);
                     };
                     try {
                         $lineup = $this->lineupFrom(Optimizer::bestLineup($pool, $this->slots, $bonus));
@@ -163,6 +206,12 @@ final class ChemistryOptimizer
             }
             arsort($list);
             $candidates[$position] = array_slice(array_keys($list), 0, self::CANDIDATES_PER_POSITION);
+            // Spelers die voor een eis meetellen altijd als kandidaat, ook als ze zwakker zijn.
+            foreach (array_keys($list) as $i) {
+                if (isset($this->reqMatch[$i]) && !in_array($i, $candidates[$position], true)) {
+                    $candidates[$position][] = $i;
+                }
+            }
         }
 
         for ($iteration = 0; $iteration < 25; $iteration++) {
@@ -216,9 +265,15 @@ final class ChemistryOptimizer
         return ($locked === null || $locked === '' || $locked === $position) && $this->score($i, $position) !== null;
     }
 
-    /** @param array{chemistry: int, score: float} $a */
+    /** @param array{chemistry: int, score: float, shortfall?: int} $a */
     private static function better(array $a, array $b, int $target): bool
     {
+        // Eerst de objective-eisen (zo min mogelijk tekort), dan chemistry tot het doel, dan score.
+        $shortA = $a['shortfall'] ?? 0;
+        $shortB = $b['shortfall'] ?? 0;
+        if ($shortA !== $shortB) {
+            return $shortA < $shortB;
+        }
         $chemA = min($a['chemistry'], $target);
         $chemB = min($b['chemistry'], $target);
         if ($chemA !== $chemB) {
@@ -240,7 +295,29 @@ final class ChemistryOptimizer
                 $score -= self::OFF_POSITION_PENALTY;
             }
         }
-        return ['lineup' => $lineup, 'chemistry' => $chem['total'], 'per_slot' => $chem['per_slot'], 'score' => $score];
+        return ['lineup' => $lineup, 'chemistry' => $chem['total'], 'per_slot' => $chem['per_slot'], 'score' => $score,
+            'shortfall' => $this->shortfall($this->requirementCounts($lineup))];
+    }
+
+    /** @return int[] per eis: hoeveel spelers in de opstelling eraan voldoen */
+    private function requirementCounts(array $lineup): array
+    {
+        $counts = array_fill(0, count($this->requirements), 0);
+        foreach ($lineup as $i) {
+            foreach ($this->reqMatch[$i] ?? [] as $r) {
+                $counts[$r]++;
+            }
+        }
+        return $counts;
+    }
+
+    private function shortfall(array $counts): int
+    {
+        $short = 0;
+        foreach ($this->requirements as $r => $requirement) {
+            $short += max(0, (int) $requirement['min'] - $counts[$r]);
+        }
+        return $short;
     }
 
     private function entries(array $lineup): array
@@ -278,8 +355,16 @@ final class ChemistryOptimizer
         $players = $this->players;
         usort($players, static fn($a, $b) => (int) $b['overall_rating'] <=> (int) $a['overall_rating']);
         $pool = [];
+        $perRequirement = [];
         foreach ($players as $rank => $player) {
-            if ($rank < self::POOL_SIZE || !empty($player['always_starter'])) {
+            // Ook de sterkste spelers die voor een objective-eis meetellen, als die niet bij de top horen.
+            $forRequirement = false;
+            foreach ($this->reqMatch[$player['_idx']] ?? [] as $r) {
+                if (($perRequirement[$r] = ($perRequirement[$r] ?? 0) + 1) <= 40) {
+                    $forRequirement = true;
+                }
+            }
+            if ($rank < self::POOL_SIZE || !empty($player['always_starter']) || $forRequirement) {
                 $pool[] = $player;
             }
         }
@@ -357,6 +442,12 @@ final class ChemistryOptimizer
             'warnings' => $warnings,
             'chemistry' => $state['chemistry'],
             'chem_target' => $this->target,
+            'requirements_shortfall' => $state['shortfall'],
+            'requirements' => array_map(
+                static fn(array $requirement, int $count) => $requirement + ['count' => $count],
+                $this->requirements,
+                $this->requirementCounts($state['lineup'])
+            ),
         ];
     }
 }

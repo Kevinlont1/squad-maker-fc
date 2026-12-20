@@ -753,6 +753,58 @@ a.plan-stat:hover { border-color: var(--border-strong); transform: translateY(-2
 .evo-done-list a { color: var(--text); font-weight: 600; }
 .evo-done-list .evo-done-form { margin-left: auto; }
 
+/* ---- objective-eisen ------------------------------------------------- */
+
+.requirements-block { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+.requirements-block h4 { margin: 0; font-size: 0.95rem; }
+.requirements-block .hint { margin: 0; }
+.requirement-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.requirement-chips.is-result { margin: 0 0 12px; }
+.requirement-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    background: var(--evo-soft);
+    border: 1px solid rgba(168, 85, 247, 0.5);
+    color: var(--evo-text);
+}
+.requirement-chip a { color: inherit; text-decoration: none; font-size: 1rem; line-height: 1; }
+.requirement-chip a:hover { color: #fff; }
+.requirement-chip.is-met { background: var(--accent-soft); border-color: rgba(61, 220, 132, 0.5); color: var(--accent); }
+.requirement-chip.is-missing { background: var(--danger-soft); border-color: rgba(248, 113, 113, 0.5); color: var(--danger-text); }
+.objective-for { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; color: var(--text-dim); }
+
+/* ---- objectives: acties per taak en SBC-teller ------------------------ */
+
+.task-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.task-actions .btn-small { margin-top: 0; }
+.sbc-modal { width: min(680px, calc(100% - 32px)); }
+.sbc-body { display: flex; flex-direction: column; gap: 14px; padding: 26px 28px; }
+.sbc-body h2 { margin: 0; padding-right: 36px; font-size: 1.15rem; line-height: 1.35; }
+.sbc-body .hint { margin: 0; }
+.sbc-fields { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.sbc-fields .field-narrow input { width: 96px; }
+.sbc-checks { display: flex; flex-direction: column; gap: 6px; }
+.sbc-result {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 16px 18px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+.sbc-count { display: flex; flex-direction: column; align-items: center; min-width: 90px; }
+.sbc-count b { font-family: var(--font-display); font-size: 3rem; font-weight: 800; line-height: 1; color: var(--gold); }
+.sbc-count span { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
+.sbc-explain p { margin: 0 0 4px; }
+.sbc-explain .is-ok { color: var(--accent); font-weight: 600; }
+.sbc-explain .is-short { color: var(--warn); font-weight: 600; }
+
 /* ---- spelers kiezen (vastzetten / uitsluiten) -------------------------- */
 
 .picker {
