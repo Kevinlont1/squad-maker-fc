@@ -54,8 +54,24 @@ foreach ($allPlayers as $player) {
         'special' => in_array($style['key'], ['special', 'icon', 'hero', 'evo'], true),
         'squad' => isset($activeSquadIds[(string) ($player['ea_item_id'] ?? '')]),
         'starter' => !empty($player['always_starter']),
+        'extra' => false,
     ];
 }
+// Dubbele spelers in je SBC-opslag en niet toegewezen items (sinds de scan die ze meeleest).
+foreach (EaDataRepository::extraPlayers() as $extra) {
+    $style = CardStyle::for($extra);
+    $ovr = (int) $extra['overall_rating'];
+    $sbcCards[] = [
+        'r' => $ovr,
+        'q' => $ovr >= 75 ? 'gold' : ($ovr >= 65 ? 'silver' : 'bronze'),
+        'rare' => (int) ($extra['card_rarity'] ?? -1) === 1,
+        'special' => in_array($style['key'], ['special', 'icon', 'hero', 'evo'], true),
+        'squad' => false,
+        'starter' => false,
+        'extra' => true,
+    ];
+}
+$extrasCount = count(array_filter($sbcCards, static fn($c) => $c['extra']));
 
 $pageTitle = 'Objectives';
 require __DIR__ . '/partials/header.php';
@@ -197,6 +213,7 @@ require __DIR__ . '/partials/header.php';
                 <label class="field-checkbox"><input type="checkbox" name="special"> Speciale kaarten meenemen (TOTW, promo's, Icons, Heroes, evo's)</label>
                 <label class="field-checkbox"><input type="checkbox" name="squad" checked> Spelers uit je actieve squad bewaren</label>
                 <label class="field-checkbox"><input type="checkbox" name="starter" checked> &starf;-spelers (altijd in de basis) bewaren</label>
+                <label class="field-checkbox"><input type="checkbox" name="extras" checked> Spelers uit je SBC-opslag en niet toegewezen meenemen (<?= $extrasCount ?>)</label>
             </div>
             <div class="sbc-result" aria-live="polite">
                 <div class="sbc-count"><b id="sbc-count">0</b><span>keer</span></div>
@@ -205,8 +222,8 @@ require __DIR__ . '/partials/header.php';
                     <p id="sbc-needed-line"></p>
                 </div>
             </div>
-            <p class="hint">Telt de spelers in je club uit de laatste scan (zonder leenspelers). Je SBC-opslag en dubbele spelers zitten er niet in,
-                en EA kan nog extra eisen hebben (bv. untradeable of een bepaald land).</p>
+            <p class="hint">Telt de spelers in je club, SBC-opslag en niet toegewezen uit de laatste scan (zonder leenspelers).
+                EA kan nog extra eisen hebben (bv. untradeable of een bepaald land).</p>
         </form>
     </dialog>
     <script>
@@ -248,7 +265,8 @@ require __DIR__ . '/partials/header.php';
                 && (!rarity || (rarity === 'rare' ? c.rare : !c.rare))
                 && (form.elements.special.checked || !c.special)
                 && !(form.elements.squad.checked && c.squad)
-                && !(form.elements.starter.checked && c.starter));
+                && !(form.elements.starter.checked && c.starter)
+                && (form.elements.extras.checked || !c.extra));
             const ratings = eligible.map((c) => c.r).sort((a, b) => b - a);
 
             let times = Math.floor(ratings.length / per);

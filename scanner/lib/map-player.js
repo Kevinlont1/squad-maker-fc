@@ -112,4 +112,25 @@ function mapClub(rawItems) {
   return { players, problems };
 }
 
-module.exports = { mapPlayer, mapClub, displayName, STAT_KEYS };
+/**
+ * Kaarten buiten de club (SBC-opslag en niet toegewezen), met waar ze staan en of je
+ * dezelfde speler al in je club hebt (dan is het een dubbele).
+ */
+function mapExtras(rawItems) {
+  const players = [];
+  const seen = new Set();
+  for (const raw of rawItems || []) {
+    const { player } = mapPlayer(raw);
+    if (!player || seen.has(player.ea_item_id)) continue;
+    seen.add(player.ea_item_id);
+    players.push({
+      ...player,
+      location: raw.location === 'unassigned' ? 'unassigned' : 'storage',
+      in_club: Boolean(raw.inClub),
+    });
+  }
+  players.sort((a, b) => b.overall_rating - a.overall_rating || a.name.localeCompare(b.name));
+  return players;
+}
+
+module.exports = { mapPlayer, mapClub, mapExtras, displayName, STAT_KEYS };

@@ -62,6 +62,45 @@ async function extractClub(options) {
     await sleep(delayMs); // rustig aan richting EA's servers
   }
 
+  // Spelers buiten de club: SBC-opslag (dubbele spelers) en "niet toegewezen" (nieuwe items).
+  // Alleen lezen, net als de Club-tab; deze kaarten kun je niet in een squad zetten.
+  const observe = (observable) => new Promise((resolve) => {
+    const timer = setTimeout(() => resolve({ timeout: true }), 30000);
+    observable.observe(this, (sender, response) => {
+      clearTimeout(timer);
+      resolve(response);
+    });
+  });
+  const extraItems = [];
+  const extraProblems = [];
+  const addExtra = (response, location) => {
+    if (!response || response.timeout || !response.success) {
+      extraProblems.push(location);
+      return;
+    }
+    const data = response.response || response.data || {};
+    for (const item of data.items || []) {
+      if (item && typeof item.isPlayer === 'function' && item.isPlayer()) extraItems.push({ item, location });
+    }
+  };
+  if (options.extras !== false && services.Item) {
+    try {
+      await sleep(delayMs);
+      const storageCriteria = new UTSearchCriteriaDTO();
+      storageCriteria.type = SearchType.PLAYER;
+      storageCriteria.count = 100; // de SBC-opslag heeft maximaal 100 plekken
+      addExtra(await observe(services.Item.searchStorageItems(storageCriteria)), 'storage');
+    } catch (e) {
+      extraProblems.push('storage');
+    }
+    try {
+      await sleep(delayMs);
+      addExtra(await observe(services.Item.requestUnassignedItems()), 'unassigned');
+    } catch (e) {
+      extraProblems.push('unassigned');
+    }
+  }
+
   // Namen van club/competitie/land komen uit de vertalingen van de webapp. De
   // sleutels bevatten het speljaar; dat zoeken we één keer op.
   const localize = (key) => {
@@ -108,11 +147,8 @@ async function extractClub(options) {
     return name;
   };
 
-  return {
-    ok: true,
-    complete,
-    gameYear: year,
-    items: items.map((item) => {
+  const clubDefinitions = new Set(items.map((item) => item.definitionId));
+  const describe = (item) => {
       const data = item._staticData || {};
       const upgrades = item.upgrades || null;
       return {
@@ -142,7 +178,20 @@ async function extractClub(options) {
         evolved: call(item, 'isAcademyGraduate', false),
         evoInProgress: call(item, 'isEvolutionInProgress', false) || call(item, 'isEnrolledInAcademy', false),
       };
-    }),
+  };
+
+  return {
+    ok: true,
+    complete,
+    gameYear: year,
+    items: items.map(describe),
+    // Kaarten buiten de club, met waar ze staan en of je dezelfde speler al in je club hebt.
+    extras: extraItems.map(({ item, location }) => ({
+      ...describe(item),
+      location,
+      inClub: clubDefinitions.has(item.definitionId),
+    })),
+    extrasFailed: extraProblems,
   };
 }
 

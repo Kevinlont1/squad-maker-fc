@@ -84,3 +84,22 @@ test('mapClub ontdubbelt op kaart-ID en sorteert op rating', () => {
   assert.deepEqual(players.map((p) => p.name), ['van der Sar', 'Summerville']);
   assert.equal(problems.length, 1);
 });
+
+test('extras: SBC-opslag en niet toegewezen, met dubbel-markering', () => {
+  const { mapExtras } = require('../lib/map-player');
+  const base = {
+    definitionId: 1, name: 'Watkins', rating: 83, preferredPosition: 25, possiblePositions: [25],
+    attributes: [80, 82, 70, 78, 40, 80], isGK: false, rareflag: 1,
+  };
+  const extras = mapExtras([
+    { ...base, id: 11, location: 'unassigned', inClub: false },
+    { ...base, id: 12, name: 'Cucurella', rating: 86, preferredPosition: 7, possiblePositions: [7], location: 'storage', inClub: true },
+    { ...base, id: 12, location: 'storage', inClub: true },
+  ]);
+  assert.equal(extras.length, 2, 'dubbele kaart-ID één keer');
+  assert.equal(extras[0].name, 'Cucurella', 'hoogste rating eerst');
+  assert.equal(extras[0].location, 'storage');
+  assert.equal(extras[0].in_club, true);
+  assert.equal(extras[1].location, 'unassigned');
+  assert.equal(extras[1].in_club, false);
+});

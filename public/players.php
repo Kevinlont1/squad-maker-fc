@@ -2,6 +2,8 @@
 require_once __DIR__ . '/_bootstrap.php';
 
 $players = PlayerRepository::all();
+$extraPlayers = EaDataRepository::extraPlayers();
+$extrasScannedAt = EaDataRepository::lastScannedAt('extras');
 $pageTitle = 'Spelers (' . count($players) . ')';
 require __DIR__ . '/partials/header.php';
 ?>
@@ -123,6 +125,36 @@ require __DIR__ . '/partials/header.php';
         [text, position, loans].forEach((el) => el.addEventListener('input', apply));
     })();
     </script>
+<?php endif; ?>
+
+<?php if ($extrasScannedAt): ?>
+    <h2 id="sbc-opslag">SBC-opslag en niet toegewezen (<?= count($extraPlayers) ?>)</h2>
+    <?php if (!$extraPlayers): ?>
+        <p class="empty-state">Geen spelers in je SBC-opslag of bij niet toegewezen.</p>
+    <?php else: ?>
+        <?php $duplicateCount = count(array_filter($extraPlayers, static fn($p) => !empty($p['in_club']))); ?>
+        <p class="hint">Kaarten buiten je club, uit de laatste scan (<?= h(time_ago($extrasScannedAt)) ?>). Ze tellen niet mee in de opstelling,
+            wel in de SBC-teller bij de objectives.<?= $duplicateCount ? ' ' . $duplicateCount . ' daarvan heb je al in je club (dubbel).' : '' ?></p>
+        <div class="table-wrap">
+            <table class="players-table">
+                <thead><tr><th>Naam</th><th>OVR</th><th>Posities</th><th>Kaartsoort</th><th>Waar</th><th>Club</th></tr></thead>
+                <tbody>
+                <?php foreach ($extraPlayers as $extra): ?>
+                    <tr>
+                        <td class="player-name"><?= h($extra['name']) ?>
+                            <?php if (!empty($extra['in_club'])): ?><span class="badge badge-starter" title="Deze speler staat ook in je club">dubbel</span><?php endif; ?>
+                        </td>
+                        <td class="rating"><?= (int) $extra['overall_rating'] ?></td>
+                        <td><?= h(implode(', ', $extra['positions'])) ?></td>
+                        <td class="dim"><?= h(CardStyle::for($extra)['label']) ?></td>
+                        <td><?= $extra['location'] === 'unassigned' ? 'Niet toegewezen' : 'SBC-opslag' ?></td>
+                        <td class="dim"><?= h((string) $extra['club']) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
 <?php endif; ?>
 
 <?php require __DIR__ . '/partials/footer.php'; ?>

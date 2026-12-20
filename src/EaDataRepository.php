@@ -132,6 +132,52 @@ final class EaDataRepository
 
     // ---- algemeen -------------------------------------------------------
 
+    // ---- spelers buiten de club (SBC-opslag, niet toegewezen) -----------
+
+    /** @return array[] gesorteerd op rating, met 'positions' als lijst */
+    public static function extraPlayers(): array
+    {
+        $rows = Database::connection()->query('SELECT * FROM ea_extra_players ORDER BY overall_rating DESC, name')->fetchAll();
+        foreach ($rows as &$row) {
+            $row['positions'] = array_values(array_filter(explode(',', (string) $row['positions'])));
+        }
+        return $rows;
+    }
+
+    public static function replaceExtraPlayers(array $players): void
+    {
+        $pdo = Database::connection();
+        $pdo->exec('DELETE FROM ea_extra_players');
+        $stmt = $pdo->prepare(
+            'INSERT IGNORE INTO ea_extra_players (ea_item_id, ea_definition_id, name, overall_rating, primary_position, positions,
+                club, league, nation, card_rarity, card_type, location, in_club)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        foreach ($players as $player) {
+            $positions = array_values(array_intersect((array) ($player['positions'] ?? []), array_keys(PositionCompatibility::LABELS)));
+            $rating = (int) ($player['overall_rating'] ?? 0);
+            if (!ctype_digit((string) ($player['ea_item_id'] ?? '')) || trim((string) ($player['name'] ?? '')) === '' || $rating < 1 || $rating > 99 || !$positions) {
+                continue;
+            }
+            $text = static fn($value, int $max) => is_string($value) && trim($value) !== '' ? mb_substr(trim($value), 0, $max) : null;
+            $stmt->execute([
+                (string) $player['ea_item_id'],
+                self::digitsOrNull($player['ea_definition_id'] ?? null),
+                mb_substr(trim((string) $player['name']), 0, 100),
+                $rating,
+                in_array($player['primary_position'] ?? null, $positions, true) ? $player['primary_position'] : $positions[0],
+                implode(',', $positions),
+                $text($player['club'] ?? null, 100),
+                $text($player['league'] ?? null, 100),
+                $text($player['nation'] ?? null, 100),
+                is_int($player['card_rarity'] ?? null) ? $player['card_rarity'] : null,
+                $text($player['card_type'] ?? null, 60),
+                ($player['location'] ?? '') === 'unassigned' ? 'unassigned' : 'storage',
+                !empty($player['in_club']) ? 1 : 0,
+            ]);
+        }
+    }
+
     public static function lastScannedAt(string $section): ?string
     {
         return self::state("{$section}_scanned_at");

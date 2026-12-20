@@ -55,6 +55,7 @@ switch ($_POST['action'] ?? '') {
         $extra = array_filter([
             $scan['evolutions'] !== null ? count($scan['evolutions']['items']) . ' evolutions' : null,
             $scan['squads'] !== null ? count($scan['squads']) . ' squads' : null,
+            $scan['extras'] !== null ? count($scan['extras']) . ' spelers in SBC-opslag/niet toegewezen' : null,
             $scan['objectives'] !== null ? count($scan['objectives']['groups']) . ' objective-groepen' : null,
         ]);
         flash('ok', sprintf(

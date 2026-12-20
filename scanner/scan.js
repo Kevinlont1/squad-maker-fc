@@ -10,7 +10,7 @@ const { chromium } = require('playwright-core');
 
 const config = require('./config.json');
 const { extractClub } = require('./lib/extract-club');
-const { mapClub } = require('./lib/map-player');
+const { mapClub, mapExtras } = require('./lib/map-player');
 const { extractEvolutions } = require('./lib/extract-evolutions');
 const { mapEvolutions } = require('./lib/map-evolutions');
 const { extractSquads } = require('./lib/extract-squads');
@@ -81,7 +81,11 @@ async function scan() {
     }
 
     const { players, problems } = mapClub(result.items);
+    const extras = mapExtras(result.extras);
     const warnings = [];
+    if (result.extrasFailed && result.extrasFailed.length) {
+      warnings.push(`Dubbele spelers konden niet (helemaal) gelezen worden (${result.extrasFailed.join(', ')}).`);
+    }
 
     // De overige onderdelen zijn los van elkaar: als er één mislukt, gaat de rest gewoon door.
     async function section(label, extract, map, arg) {
@@ -116,11 +120,14 @@ async function scan() {
         evolutions: evolutions ? evolutions.items.length : null,
         evolutions_live: evolutions ? evolutions.items.filter((e) => e.is_active).length : null,
         squads: squadResult ? squadResult.squads.length : null,
+        extras: extras.length,
+        duplicates: extras.filter((p) => p.in_club).length,
         objective_groups: objectives ? objectives.groups.length : null,
         objectives_claimable: objectives ? objectives.groups.filter((g) => g.status === 'claimable').length : null,
       },
       problems: [...problems, ...warnings],
       players,
+      extras,
       evolutions,
       squads: squadResult ? squadResult.squads : null,
       objectives: objectives ? { season: objectives.season, groups: objectives.groups } : null,
@@ -134,6 +141,7 @@ async function scan() {
     const found = [`${players.length} spelers`];
     if (evolutions) found.push(`${scan.counts.evolutions} evolutions`);
     if (squadResult) found.push(`${scan.counts.squads} squads`);
+    if (extras.length) found.push(`${extras.length} spelers in SBC-opslag/niet toegewezen`);
     if (objectives) found.push(`${scan.counts.objective_groups} objectives`);
     log(`Scan klaar: ${found.join(', ')}.`);
     if (scan.counts.objectives_claimable) log(`${scan.counts.objectives_claimable} objective(s) klaar om te claimen.`);

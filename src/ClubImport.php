@@ -65,6 +65,8 @@ final class ClubImport
             ? $scan['evolutions']
             : null;
         $scan['squads'] = isset($scan['squads']) && is_array($scan['squads']) ? $scan['squads'] : null;
+        // Spelers in SBC-opslag en niet toegewezen (sinds deze versie van de scanner; ouder: null).
+        $scan['extras'] = isset($scan['extras']) && is_array($scan['extras']) ? $scan['extras'] : null;
         $scan['objectives'] = isset($scan['objectives']['groups']) && is_array($scan['objectives']['groups'])
             ? $scan['objectives']
             : null;
@@ -86,6 +88,11 @@ final class ClubImport
         }
         if ($scan['squads'] !== null) {
             $parts[] = count($scan['squads']) . ' squads';
+        }
+        if (!empty($scan['extras'])) {
+            $duplicates = count(array_filter($scan['extras'], static fn($p) => !empty($p['in_club'])));
+            $parts[] = count($scan['extras']) . ' spelers in SBC-opslag/niet toegewezen'
+                . ($duplicates ? ' (' . $duplicates . ' dubbel)' : '');
         }
         if ($scan['objectives'] !== null) {
             $parts[] = count($scan['objectives']['groups']) . ' objectives';
@@ -188,6 +195,10 @@ final class ClubImport
             PlayerRepository::deleteMany($deleteIds);
             if (($scan['evolutions'] ?? null) !== null) {
                 EaEvolutionRepository::replaceAll($scan['evolutions'], $scannedAt);
+            }
+            if (($scan['extras'] ?? null) !== null) {
+                EaDataRepository::replaceExtraPlayers($scan['extras']);
+                EaDataRepository::markScanned('extras', $scannedAt);
             }
             if (($scan['squads'] ?? null) !== null) {
                 EaDataRepository::replaceSquads($scan['squads']);
