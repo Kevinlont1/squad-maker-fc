@@ -82,6 +82,17 @@ $requirementLabel = static function (array $r): string {
     return 'min. ' . $r['min'] . ' ' . ($r['min'] === 1 ? 'speler' : 'spelers') . ' ' . $what;
 };
 
+// Welke objective-eisen een speler helpt halen (voor de markering op het veld).
+$matchedRequirements = static function (array $player) use ($requirements): array {
+    $labels = [];
+    foreach ($requirements as $requirement) {
+        if (ChemistryOptimizer::matches($player, $requirement)) {
+            $labels[] = $requirement['value'];
+        }
+    }
+    return array_values(array_unique($labels));
+};
+
 $matchesRestrictions = static function (array $player) use ($restrictions): bool {
     foreach (['nation', 'league', 'club'] as $field) {
         if ($restrictions[$field] !== '' && trim((string) ($player[$field] ?? '')) !== $restrictions[$field]) {
@@ -441,21 +452,29 @@ require __DIR__ . '/partials/header.php';
         </ul>
     <?php endif; ?>
 
-    <div class="pitch">
+    <div class="pitch pitch-cards">
         <?php foreach ($result['assignments'] as $slot): ?>
             <?php $slotId = $slot['player'] ? (int) $slot['player']['id'] : 0; $isLocked = $slotId && in_array($slotId, $mustIds, true); $isPinned = $isLocked && isset($pinned[$slotId]); ?>
-            <div class="pitch-slot<?= $isLocked ? ' is-locked' : '' ?><?= $isPinned ? ' is-pinned' : '' ?>" style="left: <?= (float) $slot['x'] ?>%; top: <?= (float) $slot['y'] ?>%;">
+            <?php $slotReqs = $slot['player'] ? $matchedRequirements($slot['player']) : []; ?>
+            <div class="pitch-slot<?= $isLocked ? ' is-locked' : '' ?><?= $isPinned ? ' is-pinned' : '' ?><?= $slotReqs ? ' is-req' : '' ?>" style="left: <?= (float) $slot['x'] ?>%; top: <?= (float) $slot['y'] ?>%;">
                 <div class="pitch-slot-position"><?= h($slot['position']) ?></div>
                 <?php if ($slot['player']): ?>
-                    <div class="pitch-slot-name"><?= h($slot['player']['name']) ?></div>
-                    <?php if (!empty($slot['player']['evolutions'])): ?>
-                        <div class="pitch-slot-evo" title="<?= h(implode(', ', array_column($slot['player']['evolutions'], 'name'))) ?>">evo &times;<?= count($slot['player']['evolutions']) ?></div>
-                    <?php endif; ?>
-                    <div class="pitch-slot-score"><?= number_format($slot['score'], 1) ?></div>
+                    <div class="pitch-card" title="<?= h($slot['player']['name'] . ($slot['role'] ? ' – ' . $slot['role'] : '') . ($slotReqs ? ' – telt mee voor: ' . implode(', ', $slotReqs) : '')) ?>">
+                        <?php $player = $slot['player']; $cardMini = true; require __DIR__ . '/partials/player_card.php'; $cardMini = false; ?>
+                        <?php if (!empty($slot['player']['evolutions'])): ?>
+                            <div class="pitch-slot-evo" title="<?= h(implode(', ', array_column($slot['player']['evolutions'], 'name'))) ?>">evo &times;<?= count($slot['player']['evolutions']) ?></div>
+                        <?php endif; ?>
+                        <?php if ($slotReqs): ?>
+                            <div class="pitch-slot-req"><?= h(implode(' · ', $slotReqs)) ?></div>
+                        <?php endif; ?>
+                    </div>
                     <?php $chem = $teamStats['chem_per_slot'][$slot['slot_index']] ?? null; ?>
-                    <?php if ($chem !== null): ?>
-                        <div class="chem-dots<?= $chem === 0 ? ' is-zero' : '' ?>" title="Chemistry <?= $chem ?>/3<?= $chem === 0 && !in_array($slot['position'], $slot['player']['positions'], true) ? ' (buiten positie)' : '' ?>"><?= str_repeat('&#9679;', $chem) . str_repeat('&#9675;', 3 - $chem) ?></div>
-                    <?php endif; ?>
+                    <div class="pitch-slot-meta">
+                        <?php if ($chem !== null): ?>
+                            <span class="chem-dots<?= $chem === 0 ? ' is-zero' : '' ?>" title="Chemistry <?= $chem ?>/3<?= $chem === 0 && !in_array($slot['position'], $slot['player']['positions'], true) ? ' (buiten positie)' : '' ?>"><?= str_repeat('&#9679;', $chem) . str_repeat('&#9675;', 3 - $chem) ?></span>
+                        <?php endif; ?>
+                        <span class="pitch-slot-score" title="Positiescore"><?= number_format($slot['score'], 1) ?></span>
+                    </div>
                     <?php if ($slot['role']): ?>
                         <div class="pitch-slot-role"><?= h($slot['role']) ?></div>
                     <?php endif; ?>
@@ -509,6 +528,7 @@ require __DIR__ . '/partials/header.php';
                         <td class="player-name"><?= h($slot['player']['name']) ?>
                             <?php if (in_array((int) $slot['player']['id'], $mustIds, true)): ?><span class="badge badge-starter"><?= isset($pinned[(int) $slot['player']['id']]) ? '&#128204; vast op ' . h($pinned[(int) $slot['player']['id']]) : '&#128274; vast' ?></span><?php endif; ?>
                             <?php $player = $slot['player']; require __DIR__ . '/partials/evo_badges.php'; ?>
+                            <?php foreach ($matchedRequirements($slot['player']) as $reqLabel): ?><span class="badge badge-req" title="Telt mee voor de objective-eis"><?= h($reqLabel) ?></span><?php endforeach; ?>
                         </td>
                         <td>
                             <?php if ($roleOptions): ?>

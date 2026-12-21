@@ -89,6 +89,17 @@ require __DIR__ . '/partials/header.php';
         <input type="hidden" name="fingerprint" value="<?= h($scan['fingerprint']) ?>">
         <?php if ($includeLoans): ?><input type="hidden" name="include_loans" value="1"><?php endif; ?>
 
+        <?php if ($plan['new'] || $plan['changed'] || $plan['missing'] || $plan['unchanged']): ?>
+            <div class="import-bar">
+                <button type="submit" name="action" value="import" class="btn btn-primary" data-busy-text="Importeren...">
+                    Importeren
+                </button>
+                <span class="hint">Wat je zelf hebt ingesteld blijft staan: "altijd in de basis", notities en geplande evolutions.
+                    <?php if ($scan['evolutions'] !== null): ?>Het evolutions-overzicht wordt ook bijgewerkt.<?php endif; ?>
+                    Controleer hieronder wat er verandert.</span>
+            </div>
+        <?php endif; ?>
+
         <?php if ($plan['changed']): ?>
             <h3>Gewijzigd (<?= count($plan['changed']) ?>)</h3>
             <div class="table-wrap">
@@ -166,15 +177,6 @@ require __DIR__ . '/partials/header.php';
             <p class="hint"><?= (int) $plan['skipped_loans'] ?> leenspelers worden niet geïmporteerd (vink hierboven aan om ze mee te nemen).</p>
         <?php endif; ?>
 
-        <?php if ($plan['new'] || $plan['changed'] || $plan['missing'] || $plan['unchanged']): ?>
-            <div class="form-actions">
-                <button type="submit" name="action" value="import" class="btn btn-primary" data-busy-text="Importeren...">
-                    Importeren
-                </button>
-                <span class="hint">Wat je zelf hebt ingesteld blijft staan: "altijd in de basis", notities en geplande evolutions.
-                    <?php if ($scan['evolutions'] !== null): ?>Het evolutions-overzicht wordt ook bijgewerkt.<?php endif; ?></span>
-            </div>
-        <?php endif; ?>
     </form>
 <?php endif; ?>
 

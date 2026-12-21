@@ -68,3 +68,50 @@ test('objectives: voortgang wordt begrensd en dubbele groepen samengevoegd', () 
   assert.equal(season.title, 'Season 3');
   assert.equal(season.ends_at, '2027-01-14T07:59:59.000Z');
 });
+
+test('seizoen: levels en beloningen worden leesbaar', () => {
+  const { season } = mapObjectives({
+    season: {
+      title: 'Season 1', xp: 1200, level: 3, totalLevels: 40, hasPremium: false, endTime: 0,
+      levels: [
+        { level: 2, xp: 1000, premium: true, status: 'locked', flow: 'SINGLE', options: [{ default: true, rewards: [{ type: 'PACK', subType: 'PACK_GOLD', count: 2, untradeable: true }] }] },
+        { level: 1, xp: 500, premium: false, status: 'claimed', flow: 'SINGLE', options: [{ default: true, rewards: [{ type: 'COIN', value: 1500, count: 1, gameMode: 'FUT' }] }] },
+        { level: 2, xp: 1000, premium: false, status: 'claimable', flow: 'CHOICE', options: [
+          { default: true, rewards: [{ type: 'ITEM', subType: 'PLAYER_ITEM_SPECIAL', gameMode: 'FUT', item: { name: 'Frenkie de Jong', rating: 86, isPlayer: true, rarityName: 'Season Reward' } }] },
+          { default: false, rewards: [{ type: 'ITEM', subType: 'EVO_ITEM', gameMode: 'FUT', item: { name: 'Unlock', evoUnlock: true, evoSlot: 3040 } }] },
+        ] },
+        { level: 3, xp: 1500, premium: false, status: 'locked', flow: 'SINGLE', options: [{ default: true, rewards: [] }] },
+      ],
+    },
+    groups: [],
+  });
+  assert.deepEqual(season.levels.map((l) => [l.level, l.premium]), [[1, false], [2, false], [2, true]], 'gesorteerd, lege levels weg');
+  assert.equal(season.levels[0].options[0].rewards[0].label, '1.500 munten');
+  assert.equal(season.levels[1].choice, true);
+  assert.equal(season.levels[1].options[0].rewards[0].label, 'Frenkie de Jong · 86 · Season Reward');
+  assert.equal(season.levels[1].options[1].rewards[0].kind, 'evo');
+  assert.equal(season.levels[2].options[0].rewards[0].label, '2× Goud pack');
+  assert.equal(season.levels[2].options[0].rewards[0].untradeable, true);
+  assert.equal(season.levels[1].options[1].rewards[0].evo_slot, 3040);
+});
+
+test('seizoen: echte EA-vorm (kleine letters), cosmetica samengevoegd, andere modi apart', () => {
+  const { season } = mapObjectives({
+    season: {
+      title: 'S', levels: [{ level: 1, xp: 1000, premium: false, status: 'claimed', flow: 'BUNDLE', options: [{ default: true, rewards: [
+        { type: 'PACK', subType: 'PACK_SPECIAL', gameMode: 'FUT', packName: '2x 84+ Gold Players Pack', packDescription: 'Contains 2 Gold Player Items' },
+        { type: 'ITEM', subType: 'VANITY_TIFO', gameMode: 'FUT', untradeable: true, item: { name: 'Cesc Fabregas' } },
+        { type: 'ITEM', subType: 'VANITY_TIFO', gameMode: 'FUT', untradeable: true, item: { name: 'David Silva' } },
+        { type: 'ITEM', subType: 'PLAYER_ITEM_SPECIAL', gameMode: 'FUT', item: { name: 'Unlock', playerPick: '1 of 3 80+ Gold Player Pick' } },
+        { type: 'ITEM', subType: null, gameMode: 'CLUB', fcAsset: 'layer2top' },
+      ] }] }],
+    },
+    groups: [],
+  });
+  const labels = season.levels[0].options[0].rewards.map((r) => r.label);
+  assert.deepEqual(labels, ['2x 84+ Gold Players Pack', '2× Tifo', 'Player pick: 1 uit 3 80+ Gold', 'Layer2top']);
+  const rewards = season.levels[0].options[0].rewards;
+  assert.equal(rewards[1].detail, 'Cesc Fabregas, David Silva');
+  assert.equal(rewards[3].kind, 'mode');
+  assert.equal(rewards[3].game_mode, 'Clubs');
+});

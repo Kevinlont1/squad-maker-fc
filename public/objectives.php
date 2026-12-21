@@ -38,6 +38,34 @@ foreach ($groups as $group) {
 }
 $categoryLabel = static fn(?string $category): string => OBJECTIVE_TAB_LABELS[(string) $category] ?? (string) $category;
 
+// Seizoensbeloningen per level: gratis en premium naast elkaar, zoals in EA.
+$seasonRows = [];
+$seasonClaimable = 0;
+$seasonNext = null;
+foreach (($season['levels'] ?? []) as $level) {
+    $number = (int) $level['level'];
+    $seasonRows[$number] ??= ['level' => $number, 'xp' => $level['xp'] ?? null, 'free' => null, 'premium' => null];
+    $seasonRows[$number][!empty($level['premium']) ? 'premium' : 'free'] = $level;
+    if ($level['status'] === 'claimable' && (empty($level['premium']) || !empty($season['has_premium']))) {
+        $seasonClaimable++;
+    }
+    if ($level['status'] === 'locked' && $level['xp'] !== null && ($seasonNext === null || $number < $seasonNext['level'])) {
+        $seasonNext = ['level' => $number, 'xp' => (int) $level['xp']];
+    }
+}
+ksort($seasonRows);
+$seasonXp = (int) ($season['xp'] ?? 0);
+$seasonPrevXp = 0;
+if ($seasonNext) {
+    foreach ($seasonRows as $number => $row) {
+        if ($number < $seasonNext['level'] && $row['xp'] !== null) {
+            $seasonPrevXp = max($seasonPrevXp, (int) $row['xp']);
+        }
+    }
+}
+$evoNames = $seasonRows ? array_column(EaEvolutionRepository::all(), 'name', 'slot_id') : [];
+$rewardIcon = ['pick' => '&#127183;', 'coins' => '&#129689;', 'pack' => '&#128230;', 'player' => '&#128100;', 'evo' => '&#11014;', 'xp' => '&#9889;', 'token' => '&#127915;', 'points' => '&#127942;', 'item' => '&#127873;', 'other' => '&#127873;'];
+
 // Taken met eisen aan je basis (bv. "min. 3 players from France") krijgen een knop naar een opstelling die eraan voldoet.
 $allPlayers = PlayerRepository::all();
 $requirementParser = new ObjectiveRequirements($allPlayers);
@@ -99,7 +127,7 @@ require __DIR__ . '/partials/header.php';
 <?php else: ?>
     <nav class="obj-tabs" role="tablist" aria-label="Categorie">
         <button type="button" role="tab" class="obj-tab" data-tab="" aria-selected="true">Alles</button>
-        <button type="button" role="tab" class="obj-tab" data-tab="season" aria-selected="false">FC Season</button>
+        <button type="button" role="tab" class="obj-tab" data-tab="season" aria-selected="false">FC Season<?php if ($seasonClaimable): ?><span class="obj-tab-count"><?= $seasonClaimable ?></span><?php endif; ?></button>
         <?php foreach ($tabs as $tab): ?>
             <button type="button" role="tab" class="obj-tab" data-tab="<?= h($tab) ?>" aria-selected="false"
                     title="<?= (int) ($openByCategory[$tab] ?? 0) ?> open<?= !empty($claimableByCategory[$tab]) ? ', ' . (int) $claimableByCategory[$tab] . ' klaar om te claimen' : '' ?>">
@@ -122,7 +150,95 @@ require __DIR__ . '/partials/header.php';
             <?php if (!empty($season['ends_at'])): ?><span class="dim"><?= h(until_text($season['ends_at'])) ?></span><?php endif; ?>
         </section>
     <?php endif; ?>
-    <p class="hint" id="season-note" hidden>Van het seizoen leest de scan je XP en level. De beloningen per level staan alleen in EA zelf.</p>
+    <section class="season-rewards" id="season-rewards" hidden>
+        <?php if (!$seasonRows): ?>
+            <p class="hint">Nog geen beloningen per level bekend. Doe een nieuwe scan en importeer die op de pagina Club.</p>
+        <?php else: ?>
+            <div class="season-progress">
+                <?php if ($seasonNext): ?>
+                    <?php $span = max(1, $seasonNext['xp'] - $seasonPrevXp); $done = min($span, max(0, $seasonXp - $seasonPrevXp)); ?>
+                    <div class="season-progress-text">
+                        <span>Nog <strong><?= number_format($seasonNext['xp'] - $seasonXp, 0, ',', '.') ?> XP</strong> tot level <?= (int) $seasonNext['level'] ?></span>
+                        <span class="dim"><?= number_format($seasonXp, 0, ',', '.') ?> / <?= number_format($seasonNext['xp'], 0, ',', '.') ?></span>
+                    </div>
+                    <div class="season-bar"><span style="width: <?= round($done / $span * 100, 1) ?>%"></span></div>
+                <?php else: ?>
+                    <div class="season-progress-text"><span>Alle levels gehaald.</span></div>
+                <?php endif; ?>
+                <?php if ($seasonClaimable): ?>
+                    <p class="season-claim">&#9733; <?= $seasonClaimable ?> level<?= $seasonClaimable === 1 ? '' : 's' ?> klaar om te claimen in EA.</p>
+                <?php endif; ?>
+            </div>
+
+            <div class="season-table" role="table">
+                <div class="season-row season-head" role="row">
+                    <span role="columnheader">Level</span>
+                    <span role="columnheader">Gratis</span>
+                    <span role="columnheader">Premium<?= empty($season['has_premium']) ? ' <small class="dim">(geen pass)</small>' : '' ?></span>
+                </div>
+                <?php foreach ($seasonRows as $row): ?>
+                    <?php
+                    $isCurrent = $seasonNext && $row['level'] === $seasonNext['level'];
+                    $rowDone = ($row['free']['status'] ?? 'claimed') === 'claimed' && ($row['premium']['status'] ?? 'claimed') === 'claimed';
+                    ?>
+                    <div class="season-row<?= $isCurrent ? ' is-next' : '' ?><?= $rowDone ? ' is-done' : '' ?>" role="row">
+                        <span class="season-level" role="cell">
+                            <strong><?= (int) $row['level'] ?></strong>
+                            <?php if ($row['xp'] !== null): ?><small class="dim"><?= number_format((int) $row['xp'], 0, ',', '.') ?> XP</small><?php endif; ?>
+                        </span>
+                        <?php foreach (['free', 'premium'] as $track): ?>
+                            <?php
+                            $level = $row[$track];
+                            if ($level && $track === 'premium' && empty($season['has_premium']) && $level['status'] === 'claimable') {
+                                $level['status'] = 'locked'; // zonder pass niet te claimen
+                            }
+                            ?>
+                            <div class="season-cell<?= $level ? ' status-' . h($level['status']) : '' ?><?= $track === 'premium' && empty($season['has_premium']) ? ' no-pass' : '' ?>" role="cell">
+                                <?php if (!$level): ?>
+                                    <span class="dim">&ndash;</span>
+                                <?php else: ?>
+                                    <?php if ($level['status'] === 'claimed'): ?><span class="season-state" title="Geclaimd">&#10003;</span>
+                                    <?php elseif ($level['status'] === 'claimable'): ?><span class="season-state up" title="Klaar om te claimen">&#9733;</span><?php endif; ?>
+                                    <?php if (!empty($level['choice'])): ?><span class="season-choice">Kies 1:</span><?php endif; ?>
+                                    <?php foreach ($level['options'] as $i => $option): ?>
+                                        <?php if ($i > 0): ?><span class="season-or"><?= !empty($level['choice']) ? 'of' : '+' ?></span><?php endif; ?>
+                                        <?php
+                                        $utRewards = array_filter($option['rewards'], static fn($r) => ($r['kind'] ?? '') !== 'mode');
+                                        $modeRewards = array_filter($option['rewards'], static fn($r) => ($r['kind'] ?? '') === 'mode');
+                                        ?>
+                                        <?php foreach ($utRewards as $reward): ?>
+                                            <?php
+                                            $label = $reward['label'];
+                                            if (!empty($reward['evo_slot']) && isset($evoNames[(int) $reward['evo_slot']])) {
+                                                $label = 'Evolutie: ' . $evoNames[(int) $reward['evo_slot']];
+                                            }
+                                            $tip = array_filter([
+                                                $reward['detail'] ?? null,
+                                                $reward['untradeable'] ? 'Niet verhandelbaar' : 'Verhandelbaar',
+                                                $reward['loan'] ? 'Huur: ' . (int) $reward['loan'] . ' wedstrijden' : null,
+                                            ]);
+                                            ?>
+                                            <span class="season-reward kind-<?= h($reward['kind']) ?>" title="<?= h(implode(' · ', $tip)) ?>">
+                                                <?= $rewardIcon[$reward['kind']] ?? $rewardIcon['other'] ?>
+                                                <?= h($label) ?>
+                                                <?php if ($reward['loan']): ?><small class="dim">huur</small><?php endif; ?>
+                                            </span>
+                                        <?php endforeach; ?>
+                                        <?php if ($modeRewards): ?>
+                                            <?php $modes = array_values(array_unique(array_map(static fn($r) => (string) $r['game_mode'], $modeRewards))); ?>
+                                            <span class="season-reward kind-mode" title="<?= h(implode(', ', array_map(static fn($r) => $r['label'] . ' (' . $r['game_mode'] . ')', $modeRewards))) ?>">
+                                                +<?= count($modeRewards) ?> voor <?= h(implode('/', $modes)) ?>
+                                            </span>
+                                        <?php endif; ?>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </section>
 
     <div class="plan-summary" id="obj-summary">
         <div class="plan-stat plan-new"><strong><?= $counts['claimable'] ?></strong><span>klaar om te claimen</span></div>
@@ -350,7 +466,7 @@ require __DIR__ . '/partials/header.php';
 
         const tabs = [...document.querySelectorAll('.obj-tab')];
         const seasonCard = document.getElementById('season-card');
-        const seasonNote = document.getElementById('season-note');
+        const seasonNote = document.getElementById('season-rewards');
         const filterBar = status.closest('.filter-bar');
 
         function apply() {
