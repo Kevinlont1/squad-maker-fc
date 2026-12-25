@@ -14,6 +14,7 @@ require_once __DIR__ . '/../src/AiAdvisor.php';
 require_once __DIR__ . '/../src/Migrator.php';
 require_once __DIR__ . '/../src/ClubImport.php';
 require_once __DIR__ . '/../src/EaEvolutionRepository.php';
+require_once __DIR__ . '/../src/EvolutionHistory.php';
 require_once __DIR__ . '/../src/EaDataRepository.php';
 require_once __DIR__ . '/../src/SquadAnalysis.php';
 require_once __DIR__ . '/../src/ScannerRunner.php';

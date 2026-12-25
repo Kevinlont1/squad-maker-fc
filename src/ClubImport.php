@@ -5,6 +5,7 @@ require_once __DIR__ . '/Database.php';
 require_once __DIR__ . '/PlayerRepository.php';
 require_once __DIR__ . '/PositionCompatibility.php';
 require_once __DIR__ . '/EaEvolutionRepository.php';
+require_once __DIR__ . '/EvolutionHistory.php';
 require_once __DIR__ . '/EaDataRepository.php';
 
 /**
@@ -195,6 +196,7 @@ final class ClubImport
             PlayerRepository::deleteMany($deleteIds);
             if (($scan['evolutions'] ?? null) !== null) {
                 EaEvolutionRepository::replaceAll($scan['evolutions'], $scannedAt);
+                EvolutionHistory::recordScan($scan['evolutions'], $scannedAt);
             }
             if (($scan['extras'] ?? null) !== null) {
                 EaDataRepository::replaceExtraPlayers($scan['extras']);

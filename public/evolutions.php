@@ -20,8 +20,15 @@ $available = array_values(array_filter($eaEvolutions, static fn($e) => (int) $e[
 // Zelf afgevinkt als "al gedaan" (of volgens EA geen herhalingen meer over).
 $doneEvos = array_values(array_filter($eaEvolutions, static fn($e) => (int) $e['is_active'] === 0 && $e['done']));
 $categories = array_values(array_unique(array_filter(array_column($available, 'category'))));
-$evolved = array_values(array_filter($playersByEaId, static fn($p) => !empty($p['ea_evolved'])));
+// Welke evo's een kaart had: bijgehouden bij elke import en zelf toegevoegd.
+$history = EvolutionHistory::byItem();
+$historyNames = EvolutionHistory::knownNames();
+$evolved = array_values(array_filter(
+    $playersByEaId,
+    static fn($p) => !empty($p['ea_evolved']) || isset($history[(string) $p['ea_item_id']])
+));
 usort($evolved, static fn($a, $b) => $b['base']['overall_rating'] <=> $a['base']['overall_rating']);
+$evolvedUnknown = count(array_filter($evolved, static fn($p) => !isset($history[(string) $p['ea_item_id']])));
 
 const TOP_CANDIDATES = 10;
 
@@ -128,6 +135,10 @@ require __DIR__ . '/partials/header.php';
                         <?php if (!empty($player['is_loan'])): ?><span class="badge">leen</span><?php endif; ?>
                         <a class="btn btn-small" href="<?= url('/evo_chain.php') ?>?item=<?= rawurlencode($eaId) ?>">Evo-chain maken</a>
                     </div>
+                    <?php $hadEvos = array_filter($history[$eaId] ?? [], static fn($row) => $row['finished_at'] !== null); ?>
+                    <?php if ($hadEvos): ?>
+                        <p class="hint">Had al: <?php foreach ($hadEvos as $row): ?><span class="change-chip"><?= h($row['name']) ?></span> <?php endforeach; ?></p>
+                    <?php endif; ?>
                     <?php foreach ($result['live'] as $liveEvo): ?>
                         <p class="hint">Zit nu in de live evolution <strong><?= h($liveEvo['name']) ?></strong> (level <?= (int) ($liveEvo['current_level'] ?? 0) ?> van <?= (int) $liveEvo['total_levels'] ?>).</p>
                     <?php endforeach; ?>
@@ -313,16 +324,56 @@ require __DIR__ . '/partials/header.php';
     <?php if (!$evolved): ?>
         <p class="empty-state">Geen van je spelers is in EA geëvolueerd.</p>
     <?php else: ?>
-        <p class="hint">Kaarten die in EA een evolution hebben doorlopen, met wat er veranderde ten opzichte van de originele kaart. EA geeft niet door wélke evolution het was.</p>
+        <p class="hint">Kaarten die in EA een evolution hebben doorlopen, met welke evo's en wat er veranderde ten opzichte van de originele kaart.
+            EA geeft zelf niet door wélke evo's een kaart had. De app onthoudt dat daarom vanaf nu bij elke club-import (wie in welke live evo zit).
+            Eerdere evo's kun je zelf toevoegen met <strong>+ evo</strong>.
+            <?php if ($evolvedUnknown > 0): ?><br><?= $evolvedUnknown ?> speler<?= $evolvedUnknown === 1 ? '' : 's' ?> zonder bekende evo's.<?php endif; ?></p>
+        <datalist id="evo-history-names">
+            <?php foreach ($historyNames as $name): ?><option value="<?= h($name) ?>"><?php endforeach; ?>
+        </datalist>
         <div class="table-wrap">
             <table class="players-table">
-                <thead><tr><th>Speler</th><th>OVR</th><th>Wat veranderde</th><th>Posities</th><th>Club</th></tr></thead>
+                <thead><tr><th>Speler</th><th>OVR</th><th>Evolutions</th><th>Wat veranderde</th><th>Posities</th><th>Club</th></tr></thead>
                 <tbody>
                 <?php foreach ($evolved as $player): ?>
-                    <?php $baseStats = json_decode((string) ($player['ea_base_stats'] ?? ''), true) ?: []; ?>
+                    <?php
+                    $baseStats = json_decode((string) ($player['ea_base_stats'] ?? ''), true) ?: [];
+                    $eaId = (string) $player['ea_item_id'];
+                    ?>
                     <tr>
                         <td class="player-name"><a href="<?= url('/player_form.php') ?>?id=<?= (int) $player['id'] ?>"><?= h($player['name']) ?></a></td>
-                        <td class="rating"><span class="dim"><?= (int) $player['ea_base_rating'] ?> &rarr;</span> <?= (int) $player['base']['overall_rating'] ?></td>
+                        <td class="rating"><?php if (!empty($player['ea_base_rating']) && (int) $player['ea_base_rating'] !== (int) $player['base']['overall_rating']): ?><span class="dim"><?= (int) $player['ea_base_rating'] ?> &rarr;</span> <?php endif; ?><?= (int) $player['base']['overall_rating'] ?></td>
+                        <td class="evo-history">
+                            <?php foreach ($history[$eaId] ?? [] as $row): ?>
+                                <?php
+                                $running = $row['finished_at'] === null;
+                                $title = $row['source'] === 'manual'
+                                    ? 'Zelf toegevoegd'
+                                    : ($running
+                                        ? 'Loopt nu, level ' . (int) $row['last_level'] . ' van ' . (int) $row['total_levels']
+                                        : 'Gezien bij de import van ' . date('d-m-Y', strtotime($row['first_seen_at'])) . ', afgerond vóór de import van ' . date('d-m-Y', strtotime($row['finished_at'])));
+                                ?>
+                                <span class="evo-history-chip<?= $running ? ' is-running' : '' ?>" title="<?= h($title) ?>">
+                                    <?= h($row['name']) ?><?php if ($running): ?> <small>loopt &middot; <?= (int) $row['last_level'] ?>/<?= (int) $row['total_levels'] ?></small><?php endif; ?>
+                                    <form method="post" action="<?= url('/evolution_history.php') ?>" class="inline-form" onsubmit="return confirm('<?= h(addslashes($row['name'])) ?> weghalen bij <?= h(addslashes($player['name'])) ?>?');">
+                                        <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+                                        <input type="hidden" name="action" value="delete">
+                                        <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
+                                        <button type="submit" class="evo-history-remove" title="Weghalen" aria-label="<?= h($row['name']) ?> weghalen">&times;</button>
+                                    </form>
+                                </span>
+                            <?php endforeach; ?>
+                            <?php if (!isset($history[$eaId])): ?><span class="dim">onbekend</span><?php endif; ?>
+                            <details class="evo-history-add">
+                                <summary>+ evo</summary>
+                                <form method="post" action="<?= url('/evolution_history.php') ?>" class="inline-form">
+                                    <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+                                    <input type="hidden" name="item" value="<?= h($eaId) ?>">
+                                    <input type="text" name="name" list="evo-history-names" placeholder="Naam van de evo" required maxlength="150" aria-label="Evolution voor <?= h($player['name']) ?>">
+                                    <button type="submit" class="btn btn-small">Toevoegen</button>
+                                </form>
+                            </details>
+                        </td>
                         <td class="changes">
                             <?php foreach (['pace' => 'PAC', 'shooting' => 'SHO', 'passing' => 'PAS', 'dribbling' => 'DRI', 'defending' => 'DEF', 'physical' => 'PHY'] as $stat => $label): ?>
                                 <?php if (isset($baseStats[$stat]) && $baseStats[$stat] !== (int) $player['base'][$stat]): ?>
